@@ -5,7 +5,9 @@ from typing import Any, ClassVar
 from django.core.exceptions import ValidationError
 from django.db import models
 from tap_plugin.computing_core.addresses import LINK_LOCAL, LOOPBACK, WILDCARD, host_scoped_kind
+from tap_plugin.computing_core.key_dimensions import NETWORK_NAME_ENTRY
 
+from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel
 
 #: Why each host- or link-scoped kind is refused here, and where it belongs (req-computing-core-ip-4).
@@ -31,6 +33,10 @@ class IpAddress(BaseModel):
     Loopback, wildcard and link-local addresses are refused (req-computing-core-ip-4): their
     meaning depends on the machine or link they are seen from. Loopback belongs on
     ``loopback_address``.
+
+    Identity is ``(tap.computing.network_name, address)`` (req-computing-core-ip-6): the address
+    space, stamped on the envelope (``Internet`` for every public address, the operator-declared
+    network name for a private one), then the address. 10.0.0.5 in two VPCs is two nodes.
     """
 
     ENTITY_TYPE: ClassVar[str] = "computing_core__ip_address"
@@ -38,6 +44,9 @@ class IpAddress(BaseModel):
     ENTITY_DESCRIPTION: ClassVar[str] = "A generic IPv4 or IPv6 address."
     ENTITY_ICON: ClassVar[str] = "ip-address"
     DEFAULT_DIMENSIONS: ClassVar[dict[str, str]] = {"tap.computing": "network"}
+    NATURAL_KEY: ClassVar[tuple[str, ...]] = (NETWORK_NAME_ENTRY, "address")
+    # No event time: an address is a value with no time of its own.
+    EVENT_TIME: ClassVar[Any] = NO_EVENT_TIME
     DEFAULT_DISPLAY: ClassVar[dict[str, Any]] = {
         "tap_viz": {
             "shape": "rectangle",
@@ -59,7 +68,7 @@ class IpAddress(BaseModel):
     CREATE_REQUIRED: ClassVar[list[str]] = ["address"]
 
     name = models.CharField(max_length=255, blank=True, default="")
-    address = models.GenericIPAddressField(db_index=True)
+    address = models.GenericIPAddressField(db_index=True, unpack_ipv4=True)
     version = models.PositiveSmallIntegerField(default=4)
 
     class Meta(BaseModel.Meta):

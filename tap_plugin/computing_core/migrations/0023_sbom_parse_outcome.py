@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('computing_core', '0018_network_and_loopback_address'),
+        ('computing_core', '0022_history_event_time'),
     ]
 
     operations = [

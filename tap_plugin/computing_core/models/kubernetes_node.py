@@ -5,6 +5,7 @@ from typing import Any, ClassVar
 from django.db import models
 from tap_plugin.computing_core.models.kubernetes_namespace import LABELS_SCHEMA, annotations_field, refuse_manifest_annotations
 
+from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel
 
 
@@ -12,7 +13,7 @@ class KubernetesNode(BaseModel):
     """One Node object in a Kubernetes cluster: the cluster's record of a machine that runs pods.
 
     The Node object and the machine are two things. This type is the Kubernetes record: its uid,
-    name, labels and the versions the kubelet reports. The machine is a ``host`` under the realm
+    name, labels and the versions the kubelet reports. The machine is a ``host`` under the host type
     ``kubernetes-node-uid``, reached by ``BACKED_BY_HOST``; the operating system belongs on the
     host (``host.os``) and is not repeated here. That keeps ``host`` generic and gives the
     Kubernetes-only facts a home.
@@ -32,6 +33,8 @@ class KubernetesNode(BaseModel):
     ENTITY_ICON: ClassVar[str] = "kubernetes-node"
     DEFAULT_DIMENSIONS: ClassVar[dict[str, str]] = {"tap.computing": "runtime"}
     NATURAL_KEY: ClassVar[tuple[str, ...]] = ("uid",)
+    # No event time: metadata.creationTimestamp is not a field of this model (rule 2: none is added for it).
+    EVENT_TIME: ClassVar[Any] = NO_EVENT_TIME
     DEFAULT_DISPLAY: ClassVar[dict[str, Any]] = {
         "tap_viz": {
             "shape": "round-rectangle",
@@ -39,7 +42,7 @@ class KubernetesNode(BaseModel):
         }
     }
 
-    # The machine behind the node outlives the Node object and may be described by other realms.
+    # The machine behind the node outlives the Node object and may be described under other host types.
     OUTBOUND_EDGES: ClassVar[list[dict[str, Any]]] = [
         {"nodes": [{"type": "computing_core__host"}], "edges": [{"type": "BACKED_BY_HOST__computing_core"}]},
     ]

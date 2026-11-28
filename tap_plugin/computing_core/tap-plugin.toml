@@ -1,8 +1,16 @@
 manifest_version = "0"
-plugin_version = "0.10.8" # x-release-please-version
+plugin_version = "0.11.3" # x-release-please-version
 # 0.3.0: the first core release whose image still boots under FIPS on current Wolfi (tap#933 apk pins); v0.1.5 aborts at boot (no hashlib.md5).
 # 0.4.0: the first core release with the file store's tap_file and FILE_CONTENTS (tap#1228), which HELD_AS and the SBOM format record join to.
-requires_tap = ">=0.4.0"
+# 0.4.3: the first core release with compound edges (unified-systems-com/tap PR 1268, req-grid-edge-compound): the
+# COMPOUND_EDGE declaration application_flow carries, and the delete walk that retires a flow with either end.
+# 0.4.6: the first core release with the write hooks: BaseModel.prepare_for_write (unified-systems-com/tap PR 1300),
+# which Network uses to store ranges canonically, and the normalize_natural_key classmethod (tap#1265, PR 1318), which ImageTag
+# uses for Docker Hub's spelling (computing-core-tap#93).
+# 0.5.0: the first core release with tap_grid 0024 (event time on history rows), which migration 0022 depends on.
+# It also carries what 0.4.9 brought: form-3 natural keys (a NATURAL_KEY entry naming a usable_in_keys dimension,
+# unified-systems-com/tap PR 1356) and the spine copies on typed rows (tap PR 1352) that migration 0020 depends on.
+requires_tap = ">=0.5.0"  # 0022_history_event_time depends on tap_grid 0024 (core v0.5.0: event time on history rows)
 slug = "computing_core"
 name = "TAP Computing Core"
 description = "Vendor-neutral primitives for modern computing systems: hosts and their local accounts and groups, interfaces, addresses, ports, connections, programs, and files, and the software inventory of a host: operating systems, packages, libraries and the crypto providers they carry."
@@ -41,6 +49,9 @@ computing_core__kubernetes_container = "tap_plugin.computing_core.models.kuberne
 [edges]
 GENERATES_FILE__computing_core = "edges/GENERATES_FILE.edge.json"
 DEFINES_OS_USER__computing_core = "edges/DEFINES_OS_USER.edge.json"
+CONTAINS_NETWORK_INTERFACE__computing_core = "edges/CONTAINS_NETWORK_INTERFACE.edge.json"
+USES_IP_ADDRESS__computing_core = "edges/USES_IP_ADDRESS.edge.json"
+AVAILABLE_AT_IP_ADDRESS__computing_core = "edges/AVAILABLE_AT_IP_ADDRESS.edge.json"
 DEFINES_OS_GROUP__computing_core = "edges/DEFINES_OS_GROUP.edge.json"
 DEFINES_LOOPBACK_ADDRESS__computing_core = "edges/DEFINES_LOOPBACK_ADDRESS.edge.json"
 MEMBER_OF_GROUP__computing_core = "edges/MEMBER_OF_GROUP.edge.json"
@@ -76,4 +87,4 @@ dimension = "grift/dimension.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "89c0315b54ad6b40dffbe5325639a36ac2cb954bbff311bf2aa3334d90e35ed3"
+sha256 = "67ade55edef9f052840a002675979789e0428889408b7bd154c61d21695c2e1c"

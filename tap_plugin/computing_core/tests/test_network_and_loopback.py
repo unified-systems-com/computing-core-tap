@@ -7,23 +7,28 @@ keyed to its host and retired with it, and loopback, wildcard and link-local add
 on `ip_address`.
 """
 
+import uuid
+
 import pytest
 import tap_plugin.computing_core.models as computing  # noqa: F401 — trigger model registration
 from tap_plugin.computing_core.addresses import LINK_LOCAL, LOOPBACK, WILDCARD, host_scoped_kind
 from tap_plugin.computing_core.models.network import normalise_ranges
 
 from tap_grid.constraints import InvalidEdgeError
+from tap_grid.grift import grift_import
+from tap_grid.grift.upgrade import build_header
 from tap_grid.models import Edge, Entity
 from tap_grid.registry import get_model_class
-from tap_grid.services import create_edge, create_node, delete_node, patch_node
-from tap_plugin.computing_core.tests.conftest import dimension_view
+from tap_grid.services import create_edge, delete_node, patch_node
+from tap_plugin.computing_core.key_dimensions import HOST_ENTRY
+from tap_plugin.computing_core.tests.conftest import create_node, dimension_view, host_key
 
-HOST = {"realm": "machine-id", "stable_id": "4c4c4544-0042-3510-8051-b4c04f4b4e31", "name": "build-01"}
-OTHER_HOST = {"realm": "machine-id", "stable_id": "9f1e2d3c-0000-4000-8000-000000000001", "name": "build-02"}
+HOST = {"host_type": "machine-id", "stable_id": "4c4c4544-0042-3510-8051-b4c04f4b4e31", "name": "build-01"}
+OTHER_HOST = {"host_type": "machine-id", "stable_id": "9f1e2d3c-0000-4000-8000-000000000001", "name": "build-02"}
 
 
 def _on(host: dict) -> dict:
-    return {"host_realm": host["realm"], "host_stable_id": host["stable_id"]}
+    return {"host": host_key(host["host_type"], host["stable_id"])}
 
 
 def _create(type_slug: str, payload: dict):
@@ -69,23 +74,23 @@ class TestAddressClassification:
 class TestIpAddressRefusals:
     @pytest.mark.parametrize("address", ["10.0.0.5", "203.0.113.7", "2001:db8::5"])
     def test_shareable_addresses_accepted(self, address):
-        assert create_node("computing_core__ip_address", {"address": address}).success
+        assert create_node("computing_core__ip_address", {"network_name": "Internet", "address": address}).success
 
     @pytest.mark.parametrize("address", ["127.0.0.1", "::1", "::ffff:127.0.0.1"])
     def test_loopback_refused_and_pointed_at_loopback_address(self, address):
-        result = create_node("computing_core__ip_address", {"address": address})
+        result = create_node("computing_core__ip_address", {"network_name": "Internet", "address": address})
         assert not result.success
         assert "computing_core__loopback_address" in _errors(result)
 
     @pytest.mark.parametrize("address", ["0.0.0.0", "::"])
     def test_wildcard_refused(self, address):
-        result = create_node("computing_core__ip_address", {"address": address})
+        result = create_node("computing_core__ip_address", {"network_name": "Internet", "address": address})
         assert not result.success
         assert "wildcard" in _errors(result)
 
     @pytest.mark.parametrize("address", ["169.254.169.254", "fe80::1"])
     def test_link_local_refused(self, address):
-        result = create_node("computing_core__ip_address", {"address": address})
+        result = create_node("computing_core__ip_address", {"network_name": "Internet", "address": address})
         assert not result.success
         assert "link-local" in _errors(result)
 
@@ -152,6 +157,81 @@ class TestNetwork:
         assert (node.description, node.ranges) == ("HQ", ["10.0.0.0/8"])
 
 
+def _network_batch(ranges: list[str]) -> dict:
+    """A GRIFT document carrying one network, keyed by its name (no entity id)."""
+    node = {
+        "entity": {"ref": "net", "entity_type": "computing_core__network", "name": "corp", "dimensions": {"tap.computing": "network"}},
+        "node": {"name": "corp", "description": "", "ranges": ranges},
+    }
+    document: dict = {
+        "_reserved": {},
+        "batches": [
+            {
+                "batch_entity": {"entity_id": str(uuid.uuid4()), "entity_type": "batch", "name": "network test", "dimensions": {}},
+                "batch_node": {"name": "network test", "description": "", "source": "test", "metadata": {}},
+                "nodes": [node],
+                "edges": [],
+            }
+        ],
+    }
+    document["metadata"] = build_header(document)
+    return document
+
+
+@pytest.mark.django_db
+class TestNetworkReobservation:
+    """``ranges`` is made canonical in ``prepare_for_write`` (computing-core-tap#93), before core compares.
+
+    Core skips a write that changes nothing (tap req-grid-history-reobservation), deciding before ``save``.
+    A collector that sends a non-canonical spelling every pass must be compared in canonical form, or
+    every pass would be a history row and a version with nothing different.
+    """
+
+    SPELLED = ("2001:DB8::/32", "10.1.0.0/16", "10.0.0.0/16", "10.1.0.0/16")
+
+    def test_a_non_canonical_spelling_reimported_twice_is_one_history_row_version_1(self):
+        model = get_model_class("computing_core__network")
+        for _ in range(2):
+            result = grift_import(_network_batch(list(self.SPELLED)))
+            assert result.success, [e.message for e in result.errors[:5]]
+        rows = list(model.objects.filter(name="corp"))
+        assert len(rows) == 1
+        assert rows[0].ranges == ["10.0.0.0/16", "10.1.0.0/16", "2001:db8::/32"]
+        assert model.history.filter(entity_id=rows[0].entity_id).count() == 1
+        assert Entity.objects.get(pk=rows[0].entity_id).version == 1
+
+    def test_the_canonical_spelling_after_a_non_canonical_one_is_unchanged_too(self):
+        model = get_model_class("computing_core__network")
+        assert grift_import(_network_batch(list(self.SPELLED))).success
+        assert grift_import(_network_batch(["10.0.0.0/16", "10.1.0.0/16", "2001:db8::/32"])).success
+        row = model.objects.get(name="corp")
+        assert model.history.filter(entity_id=row.entity_id).count() == 1
+        assert Entity.objects.get(pk=row.entity_id).version == 1
+
+    def test_a_real_change_is_still_a_change(self):
+        model = get_model_class("computing_core__network")
+        assert grift_import(_network_batch(list(self.SPELLED))).success
+        assert grift_import(_network_batch(["10.2.0.0/16"])).success
+        row = model.objects.get(name="corp")
+        assert row.ranges == ["10.2.0.0/16"]
+        assert Entity.objects.get(pk=row.entity_id).version == 2
+
+    def test_the_hook_is_idempotent_and_there_is_no_save_override(self):
+        model = get_model_class("computing_core__network")
+        network = model(name="corp", ranges=list(self.SPELLED))
+        network.prepare_for_write()
+        once = list(network.ranges)
+        network.prepare_for_write()
+        assert network.ranges == once == ["10.0.0.0/16", "10.1.0.0/16", "2001:db8::/32"]
+        assert "save" not in vars(model)
+
+    @pytest.mark.parametrize("ranges", [[10], ["10.0.0.1/8"], "10.0.0.0/8"])
+    def test_a_value_the_hook_cannot_make_canonical_is_left_for_validation(self, ranges):
+        network = get_model_class("computing_core__network")(name="corp", ranges=ranges)
+        network.prepare_for_write()
+        assert network.ranges == ranges
+
+
 @pytest.mark.django_db
 class TestLoopbackAddress:
     def test_create_and_display(self):
@@ -174,7 +254,7 @@ class TestLoopbackAddress:
         assert not result.success
         assert "write it as 127.0.0.1" in _errors(result)
 
-    @pytest.mark.parametrize("missing", ["host_realm", "host_stable_id", "address"])
+    @pytest.mark.parametrize("missing", ["host", "address"])
     def test_key_fields_required(self, missing):
         payload = {k: v for k, v in {**_on(HOST), "address": "127.0.0.1"}.items() if k != missing}
         assert not create_node("computing_core__loopback_address", payload).success
@@ -184,8 +264,8 @@ class TestLoopbackAddress:
         b = _create("computing_core__loopback_address", {**_on(OTHER_HOST), "address": "127.0.0.1"})
         assert a.pk != b.pk
         model = get_model_class("computing_core__loopback_address")
-        assert model.NATURAL_KEY == ("host_realm", "host_stable_id", "address")
-        assert model.objects.get(**_on(HOST), address="127.0.0.1").pk == a.pk
+        assert model.NATURAL_KEY == (HOST_ENTRY, "address")
+        assert model.find_existing(**{HOST_ENTRY: _on(HOST)["host"], "address": "127.0.0.1"}).pk == a.pk
 
 
 @pytest.mark.django_db
@@ -210,3 +290,79 @@ class TestDefinesLoopbackAddress:
         lo.entity.refresh_from_db()
         assert lo.entity.deleted_at is not None
         assert Edge.objects.filter(pk=edge.pk, entity__deleted_at__isnull=True).count() == 0
+
+
+IFACE = "computing_core__network_interface"
+
+
+@pytest.mark.django_db
+class TestNetworkInterface:
+    """req-computing-core-interface-2: keyed to its host by the name the host's OS gives it."""
+
+    def test_keyed_by_host_and_interface_name(self):
+        model = get_model_class(IFACE)
+        assert model.NATURAL_KEY == (HOST_ENTRY, "interface_name")
+        a = _create(IFACE, {**_on(HOST), "interface_name": "eth0"})
+        b = _create(IFACE, {**_on(OTHER_HOST), "interface_name": "eth0"})
+        assert a.pk != b.pk  # one name on two hosts is two interfaces
+        assert model.find_existing(**{HOST_ENTRY: _on(HOST)["host"], "interface_name": "eth0"}).pk == a.pk
+
+    def test_found_again_without_a_mac(self):
+        """The MAC is a property: an interface observed without one is the same interface when one appears."""
+        first = _create(IFACE, {**_on(HOST), "interface_name": "ens5", "mac_address": None})
+        model = get_model_class(IFACE)
+        assert model.find_existing(**{HOST_ENTRY: _on(HOST)["host"], "interface_name": "ens5"}).pk == first.pk
+
+    @pytest.mark.parametrize("missing", ["host", "interface_name"])
+    def test_key_fields_required(self, missing):
+        payload = {k: v for k, v in {**_on(HOST), "interface_name": "eth0"}.items() if k != missing}
+        assert not create_node(IFACE, payload).success
+
+    def test_empty_interface_name_refused(self):
+        assert not create_node(IFACE, {**_on(HOST), "interface_name": ""}).success
+
+
+@pytest.mark.django_db
+class TestContainsNetworkInterface:
+    """req-computing-core-interface-3: the host contains its interfaces."""
+
+    def test_host_to_interface_only(self):
+        host = _create("computing_core__host", HOST)
+        nic = _create(IFACE, {**_on(HOST), "interface_name": "eth0"})
+        create_edge(host.entity, nic.entity, "CONTAINS_NETWORK_INTERFACE__computing_core")
+        with pytest.raises(InvalidEdgeError):
+            create_edge(nic.entity, host.entity, "CONTAINS_NETWORK_INTERFACE__computing_core")
+
+    def test_interface_retires_with_its_host(self):
+        host = _create("computing_core__host", HOST)
+        nic = _create(IFACE, {**_on(HOST), "interface_name": "eth0"})
+        edge = create_edge(host.entity, nic.entity, "CONTAINS_NETWORK_INTERFACE__computing_core")
+        assert delete_node(host.entity_id, cascade="contained").success
+        nic.entity.refresh_from_db()
+        assert nic.entity.deleted_at is not None
+        assert Edge.objects.filter(pk=edge.pk, entity__deleted_at__isnull=True).count() == 0
+
+
+@pytest.mark.django_db
+class TestUsesIpAddress:
+    """req-computing-core-interface-4: an interface uses an address; the address is a reference."""
+
+    def _address(self):
+        return _create("computing_core__ip_address", {"network_name": "vpc-0abc", "address": "10.0.0.5"})
+
+    def test_interface_to_address_only(self):
+        nic = _create(IFACE, {**_on(HOST), "interface_name": "eth0"})
+        ip = self._address()
+        create_edge(nic.entity, ip.entity, "USES_IP_ADDRESS__computing_core")
+        with pytest.raises(InvalidEdgeError):
+            create_edge(ip.entity, nic.entity, "USES_IP_ADDRESS__computing_core")
+
+    def test_address_outlives_its_interface(self):
+        host = _create("computing_core__host", HOST)
+        nic = _create(IFACE, {**_on(HOST), "interface_name": "eth0"})
+        ip = self._address()
+        create_edge(host.entity, nic.entity, "CONTAINS_NETWORK_INTERFACE__computing_core")
+        create_edge(nic.entity, ip.entity, "USES_IP_ADDRESS__computing_core")
+        assert delete_node(host.entity_id, cascade="contained").success
+        ip.entity.refresh_from_db()
+        assert ip.entity.deleted_at is None

@@ -4,6 +4,7 @@ from typing import Any, ClassVar
 
 from django.db import models
 
+from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel
 from tap_grid.natural_key import KEYLESS, Keyless
 
@@ -16,6 +17,11 @@ class ApplicationFlow(BaseModel):
     ``name`` and a ``description`` and nothing else; the sender and receiver are the
     ``APPLICATION_FLOW_SOURCE`` and ``APPLICATION_FLOW_DESTINATION`` edges, which take any node type
     at either end.
+
+    It is a compound edge's middle node (core's ``req-grid-edge-compound``): a flow does not exist
+    without its sender and receiver, so retiring either end retires the flow
+    (req-computing-core-application-flow-6). The role names were George's before core made them the
+    rule; no carrier or path role is declared.
     """
 
     ENTITY_TYPE: ClassVar[str] = "computing_core__application_flow"
@@ -25,6 +31,13 @@ class ApplicationFlow(BaseModel):
         "APPLICATION_FLOW_SOURCE and APPLICATION_FLOW_DESTINATION edges."
     )
     ENTITY_ICON: ClassVar[str] = "application-flow"
+    COMPOUND_EDGE: ClassVar[dict[str, Any] | None] = {
+        "source": "APPLICATION_FLOW_SOURCE__computing_core",
+        "destination": "APPLICATION_FLOW_DESTINATION__computing_core",
+        "carrier": None,
+        "path": None,
+        "retires_with": ("source", "destination"),
+    }
     DEFAULT_DIMENSIONS: ClassVar[dict[str, str]] = {"tap.computing": "network"}
     NATURAL_KEY: ClassVar[Keyless] = KEYLESS
     NATURAL_KEY_REASON: ClassVar[str] = (
@@ -32,6 +45,8 @@ class ApplicationFlow(BaseModel):
         "no source system observes it, so it has no stable identifier to key on yet. "
         "A natural key will be declared when one is found."
     )
+    # No event time: a declared flow carries no time field.
+    EVENT_TIME: ClassVar[Any] = NO_EVENT_TIME
     DEFAULT_DISPLAY: ClassVar[dict[str, Any]] = {
         "tap_viz": {
             "shape": "ellipse",

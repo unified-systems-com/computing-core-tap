@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from tap_grid.event_time import Moment
 from tap_grid.models import BaseModel
 
 #: A SHA-256 digest as 64 lower-case hex characters (req-computing-core-sbom-document-1).
@@ -68,6 +69,8 @@ class SbomDocument(BaseModel):
     ENTITY_ICON: ClassVar[str] = "sbom-document"
     DEFAULT_DIMENSIONS: ClassVar[dict[str, str]] = {"tap.computing": "runtime"}
     NATURAL_KEY: ClassVar[tuple[str, ...]] = ("content_digest",)
+    # Event time: CycloneDX metadata.timestamp, when the document was created, as every writer fills it.
+    EVENT_TIME: ClassVar[Moment] = Moment("produced_at", "created")
     DEFAULT_DISPLAY: ClassVar[dict[str, Any]] = {
         "tap_viz": {
             "shape": "rectangle",
@@ -225,7 +228,7 @@ class SbomDocument(BaseModel):
 
     # Parsing is not authentication (req-computing-core-file-format-record): whether the body
     # parsed is recorded apart from verified, signer and verification_note, and neither changes
-    # the other or which document is current.
+    # the other. An invalid parse does decide currency: current() skips it (-9).
     parse_status = models.CharField(  # noqa: DJ001  (req-computing-core-file-format-record-6)
         max_length=16,
         null=True,
@@ -292,10 +295,15 @@ class SbomDocument(BaseModel):
 
         A document that was refused or could not be checked (``verified`` false or null) is kept
         on the grid but is never current: its contents were not trusted, so it cannot supersede one
-        that was. ``None`` where the lineage has no verified document.
+        that was. Nor is a verified document whose body failed to parse (``parse_status``
+        ``invalid``): a signed but unparseable SBOM inventories nothing, so it cannot supersede one
+        that does (req-computing-core-file-format-record-9). ``valid`` and null (not checked) are
+        both eligible, so rows recorded before the parse outcome existed keep their standing.
+        ``None`` where the lineage has no such document.
         """
         return (
             cls.objects.filter(subject_digest=subject_digest, serial_number=serial_number, verified=True)
+            .exclude(parse_status="invalid")
             .order_by("-revision", "content_digest")
             .first()
         )

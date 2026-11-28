@@ -24,12 +24,14 @@ from tap_plugin.computing_core.sbom import (
     record_document,
     record_parse_failure,
 )
+from tap_plugin.computing_core.tests.conftest import create_node
 
 from tap_grid.exceptions import InvalidEdgeError
 from tap_grid.grift import grift_import
+from tap_grid.grift.upgrade import build_header
 from tap_grid.models import Edge, Entity
 from tap_grid.registry import get_model_class
-from tap_grid.services import create_edge, create_node
+from tap_grid.services import create_edge
 
 SPEC = pytest.mark.spec
 VERIFIED = Verification("verified", signer="ci@example.org")
@@ -47,16 +49,16 @@ def _document(batch: SbomBatch) -> dict:
 
 def _import(batch: SbomBatch) -> None:
     document = {
-        "metadata": {"grift_version": "0"},
         "_reserved": {},
         "batches": [batch.as_grift_batch(str(uuid.uuid4()), name="sbom held-file test", source="test")],
     }
+    document["metadata"] = build_header(document)
     result = grift_import(document)
     assert result.success, [e.message for e in result.errors[:5]]
 
 
 def _host() -> str:
-    result = create_node("computing_core__host", {"realm": "assert", "stable_id": "held-file", "kind": "container"})
+    result = create_node("computing_core__host", {"host_type": "assert", "stable_id": "held-file", "kind": "container"})
     assert result.success, result.errors
     return str(result.entity_id)
 
@@ -172,6 +174,52 @@ class TestParseOutcomeIsStrict:
                 doc.validate()
 
 
+@pytest.mark.django_db
+class TestInvalidIsNeverCurrent:
+    """req-computing-core-file-format-record-9: a signed but unparseable SBOM is never current (file-system Q21)."""
+
+    SUBJECT = "sha256:" + "5e" * 32
+    SERIAL = "urn:uuid:21212121-2121-4121-8121-212121212121"
+
+    def _doc(self, n: int, revision: int, **fields):
+        result = create_node(
+            "computing_core__sbom_document",
+            {
+                "content_digest": f"{n:02x}" * 32,
+                "subject_digest": self.SUBJECT,
+                "serial_number": self.SERIAL,
+                "revision": revision,
+                "verified": True,
+                "signer": "ci@example.org",
+                **fields,
+            },
+        )
+        assert result.success, result.errors
+        return str(result.entity_id)
+
+    def _current(self):
+        found = get_model_class("computing_core__sbom_document").current(self.SUBJECT, self.SERIAL)
+        return None if found is None else str(found.entity_id)
+
+    @SPEC("req-computing-core-file-format-record-9")
+    @pytest.mark.parametrize("lower_status", ["valid", None])
+    def test_a_higher_invalid_revision_does_not_supersede(self, lower_status):
+        lower = self._doc(1, 1, parse_status=lower_status)
+        self._doc(2, 2, parse_status="invalid", parse_note="not JSON")
+        assert self._current() == lower
+
+    @SPEC("req-computing-core-file-format-record-9")
+    def test_a_lineage_whose_verified_documents_are_all_invalid_has_no_current(self):
+        self._doc(1, 1, parse_status="invalid", parse_note="not JSON")
+        assert self._current() is None
+
+    @SPEC("req-computing-core-file-format-record-9")
+    def test_valid_and_not_checked_are_equally_eligible(self):
+        self._doc(1, 1, parse_status="valid")
+        unchecked = self._doc(2, 2, parse_status=None)
+        assert self._current() == unchecked
+
+
 # --------------------------------------------------------------------------- on the grid
 
 
@@ -242,7 +290,7 @@ class TestHeldAs:
     @SPEC("req-computing-core-file-held-as-1")
     def test_only_a_host_file_to_a_tap_file(self, store):
         held = _hold(b"x")
-        stranger = create_node("computing_core__host", {"realm": "assert", "stable_id": "h2", "kind": "container"})
+        stranger = create_node("computing_core__host", {"host_type": "assert", "stable_id": "h2", "kind": "container"})
         observed = create_node("computing_core__file", {"name": "a", "file_path": "/a"})
         with pytest.raises(InvalidEdgeError):
             create_edge(Entity.objects.get(pk=stranger.entity_id), Entity.objects.get(pk=held.entity_id), "HELD_AS__computing_core", {})
