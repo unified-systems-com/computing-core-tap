@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.4](https://github.com/unified-systems-com/computing-core-tap/compare/v0.11.3...v0.11.4) (2026-11-28)
+
+
+### Features
+
+* **computing_core:** the SBOM document is a held file's format record, with the store optional ([c967fb3](https://github.com/unified-systems-com/computing-core-tap/commit/c967fb32e65a0d8809663bfc42c749e2e32ed5bf))
+
+
+### Bug Fixes
+
+* **sbom:** a whitespace parse_note does not name a check; record_parse_failure says it is never current ([d500ebb](https://github.com/unified-systems-com/computing-core-tap/commit/d500ebbba617ecaa93eb75a8a7ce6b68bdd02a30))
+
 ## [0.11.3](https://github.com/unified-systems-com/computing-core-tap/compare/v0.11.2...v0.11.3) (2026-11-25)
 
 
