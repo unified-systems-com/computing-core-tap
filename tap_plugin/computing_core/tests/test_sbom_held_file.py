@@ -158,6 +158,7 @@ class TestParseOutcomeIsStrict:
             ({"verified": True, "signer": "s", "parse_status": None}, True),
             ({"verified": None, "authenticated_source": "r", "parse_status": "valid"}, True),
             ({"verified": True, "signer": "s", "parse_status": "invalid"}, False),
+            ({"verified": True, "signer": "s", "parse_status": "invalid", "parse_note": "   "}, False),
             ({"verified": True, "signer": "s", "parse_status": "valid", "parse_note": "x"}, False),
             ({"verified": True, "signer": "s", "parse_status": "maybe"}, False),
             ({"verified": False, "verification_note": "signer-identity", "parse_status": "valid"}, False),

@@ -139,8 +139,8 @@ def record_parse_failure(
     ``parse_note`` (req-computing-core-file-format-record-4 and -5). Parsing is not authentication,
     so neither fact changes the other. Like ``record_document`` it reads nothing more of the body,
     and its format, revision and counts are the not-parsed defaults. The document is kept as
-    evidence of what the source served; it is never current only because it is verified, since
-    ``current`` reads ``verified`` alone.
+    evidence of what the source served and is never current, even when verified: ``current``
+    skips a document whose ``parse_status`` is ``invalid`` (req-computing-core-file-format-record-9).
     """
     _require_bytes(data, verification)
     require_readable(verification)

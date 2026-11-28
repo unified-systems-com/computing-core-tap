@@ -274,12 +274,12 @@ class SbomDocument(BaseModel):
     def _validate_parse_outcome(self) -> None:
         """The parse outcome is strict (req-computing-core-file-format-record-6).
 
-        ``invalid`` names its failed check and ``valid`` names none. Only a verified or a
+        ``invalid`` names its failed check (whitespace is not a check) and ``valid`` names none. Only a verified or a
         source-authenticated document is ever parsed, so a refused or not-observable one is null.
         """
         if self.parse_status not in (None, *PARSE_STATUSES):
             raise ValidationError({"parse_status": ["parse_status is valid, invalid or null."]})
-        if self.parse_status == "invalid" and not self.parse_note:
+        if self.parse_status == "invalid" and not self.parse_note.strip():
             raise ValidationError({"parse_note": ["an invalid document names the check that failed."]})
         if self.parse_status != "invalid" and self.parse_note:
             raise ValidationError({"parse_note": ["parse_note is set only when parse_status is invalid."]})
