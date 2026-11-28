@@ -1,6 +1,7 @@
 manifest_version = "0"
 plugin_version = "0.11.3" # x-release-please-version
 # 0.3.0: the first core release whose image still boots under FIPS on current Wolfi (tap#933 apk pins); v0.1.5 aborts at boot (no hashlib.md5).
+# 0.4.0: the first core release with the file store's tap_file and FILE_CONTENTS (tap#1228), which HELD_AS and the SBOM format record join to.
 # 0.4.3: the first core release with compound edges (unified-systems-com/tap PR 1268, req-grid-edge-compound): the
 # COMPOUND_EDGE declaration application_flow carries, and the delete walk that retires a flow with either end.
 # 0.4.6: the first core release with the write hooks: BaseModel.prepare_for_write (unified-systems-com/tap PR 1300),
@@ -60,6 +61,7 @@ DERIVES_FROM_SOURCE_PACKAGE__computing_core = "edges/DERIVES_FROM_SOURCE_PACKAGE
 REQUIRES_PACKAGE__computing_core = "edges/REQUIRES_PACKAGE.edge.json"
 DESCRIBES_HOST__computing_core = "edges/DESCRIBES_HOST.edge.json"
 LOADS_LIBRARY__computing_core = "edges/LOADS_LIBRARY.edge.json"
+HELD_AS__computing_core = "edges/HELD_AS.edge.json"
 RUNS_OPERATING_SYSTEM__computing_core = "edges/RUNS_OPERATING_SYSTEM.edge.json"
 CARRIES_CRYPTO_PROVIDER__computing_core = "edges/CARRIES_CRYPTO_PROVIDER.edge.json"
 RUNS_PROGRAM__computing_core = "edges/RUNS_PROGRAM.edge.json"
