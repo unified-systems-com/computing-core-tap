@@ -12,7 +12,7 @@ from tap_grid.constraints import InvalidEdgeError
 from tap_grid.models import Entity
 from tap_grid.registry import get_model_class
 from tap_grid.services import create_edge, delete_node
-from tap_plugin.computing_core.tests.conftest import create_node
+from tap_plugin.computing_core.tests.conftest import create_node, program
 from tap_plugin.computing_core.tests.conftest import dimension_view
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -117,7 +117,7 @@ class TestModule:
 class TestModuleEdges:
     def _nodes(self):
         return {
-            "program": _create("computing_core__program", {"program_name": "tap-web"}),
+            "program": _create("computing_core__program", program("tap-web")),
             "package": _create("computing_core__package", PACKAGE),
             "library": _create("computing_core__library", LIBRARY),
             "grid": _create(TYPE, MODULE),

@@ -46,6 +46,7 @@ Networking is an especially important part of this layer. v0 should model the st
 | req-computing-core-crypto-provider | [Crypto Provider Modeling](#crypto-provider-modeling) | Implemented | `crypto_provider`: a cryptographic implementation found in an artifact and its FIPS-boundary disposition; no key material |
 | req-computing-core-inventory-edges | [Software Inventory Edges](#software-inventory-edges) | Implemented | `INSTALLS_PACKAGE`, `DERIVES_FROM_SOURCE_PACKAGE`, `SHIPS_LIBRARY`, `LOADS_LIBRARY`, `RUNS_OPERATING_SYSTEM`, `CARRIES_CRYPTO_PROVIDER`; all references |
 | req-computing-core-runtime-edges | [Runtime Edges](#runtime-edges) | Implemented | `RUNS_PROGRAM` (any node runs a program) and `RUNS_IMAGE` (any node runs a container-kind host, the image host); open source, references |
+| req-computing-core-program-identity | [Program Identity](#program-identity) | Implemented | A `program` is a running instance, keyed `(runs_on, program_name, path, entry)`: `runs_on` is the canonical reference of the node that runs it, `entry` what an interpreter runs; no command line is stored |
 | req-computing-core-package-dependency | [Package Dependencies](#package-dependencies) | Implemented | `REQUIRES_PACKAGE`: the dependency links an SBOM lists between packages; a reference, no properties |
 | req-computing-core-program-package | [Program Root Package](#program-root-package) | Implemented | `RUNS_PACKAGE`: the package whose code is the program itself, the root of the program's dependency closure; a reference, no properties, drawn by whoever knows it |
 | req-computing-core-program-package-declared | [Declared Program Roots](#program-root-package) | Backlog | The SBOM generator declares each image's program roots and the parser draws `RUNS_PACKAGE` from them |
@@ -224,7 +225,7 @@ Definitions and intent:
 - **source_package**: the source a binary package is built from; an apk origin, a deb `Source:`, an rpm source RPM ([Source Package Modeling](#source-package-modeling))
 - **library**: code an application imports or links that was built or vendored outside a package manager ([Library Modeling](#library-modeling))
 - **crypto_provider**: a cryptographic implementation found in an artifact, with its FIPS-boundary disposition ([Crypto Provider Modeling](#crypto-provider-modeling))
-- **program**: the execution of an application concept that may spawn multiple processes and rely on executable/configuration/data files
+- **program**: a running instance: the bundle of processes triggered by the execution of an executable on a host, keyed by what runs it ([Program Identity](#program-identity))
 - **process**: a concrete runtime process
 - **storage_volume**: a generic storage backing unit such as a block-backed logical volume
 - **filesystem**: a mounted or mountable filesystem namespace
@@ -255,7 +256,7 @@ No type carries a free-form `configuration` field. Eight types (`network_interfa
 `tcp_connection`, `program`, `file`, `public_key`, `private_key`) had one from the July 2026 monorepo
 extraction, but no collector fills it, and a verbatim record with no reader is only a place for secret
 material (a private key's, a config file's contents) or personal data to collect, so only promoted columns
-are stored. Migration `0004_drop_unused_configuration` removed it.
+are stored. Migration `0004_drop_unused_configuration` removed it. For the same reason a `program` does not store its command line (`req-computing-core-program-identity-4`).
 
 #### Acceptance Criteria
 
@@ -989,6 +990,52 @@ The verb is `RUNS_*`, as in `RUNS_OPERATING_SYSTEM` here and `RUNS_SERVICE`, `RU
 | req-computing-core-inventory-edges-2 | Wrong Direction Or Type Is Refused | Implemented | The reverse of each edge, and an edge of the wrong endpoint type, are refused wherever an endpoint type declares its edges (`host`, `package`, `source_package`, `library`, `operating_system`, `crypto_provider`). | `::TestEdges::test_the_wrong_way_round_or_wrong_type_is_refused`. The grid permits an edge when either the node's declaration or the edge definition allows each side, so `program`, which declares no edges, leaves its side open; the edge definition's `sources` is then a grant, not a restriction. |
 | req-computing-core-inventory-edges-3 | References, Not Containment | Implemented | Retiring a host with `cascade="contained"` leaves the package, source package, operating system, library and provider reachable from it. | `::TestEdges::test_none_of_them_is_containment` |
 | req-computing-core-inventory-edges-4 | Plain Identity, No Properties | Implemented | Each edge declares `identity: {discriminators: []}` (found again by type, source and target), has no `property_schema`, and carries `tap.computing: runtime`. | `::TestEdges::test_every_edge_declares_the_plain_identity_and_no_properties` |
+
+### Program Identity
+----
+RID: `req-computing-core-program-identity`
+
+Status: `Implemented`
+
+A `program` is a **running instance**: the bundle of processes triggered by the execution of an executable on a host. The gunicorn instance on the web container is one running program, and its workers are processes (a future `process` type, not built). Two instances of gunicorn in two containers are two programs. Until this requirement `program` declared no natural key, so nothing could reference it (core's `resolve_identity` refuses a reference to a type that declares none). Ruled by George 2026-11-29 (regscale session Q148, Q151).
+
+#### Implementation
+
+`NATURAL_KEY = ("runs_on", "program_name", "path", "entry")`, all four columns.
+
+| field | meaning |
+| --- | --- |
+| `runs_on` | The canonical reference of the node that runs this instance: the source of its `RUNS_PROGRAM` edge. Required. |
+| `program_name` | The name of what is really running: `gunicorn` for `python -m gunicorn ...`, `tap-web` for the application gunicorn serves. Required, non-empty. |
+| `path` | The executable that was executed: the binary, or the interpreter binary when an interpreter runs the program (`/usr/bin/python3.14`). `""` when not observed. |
+| `entry` | What the interpreter runs: a script path (`/app/manage.py`) or a module (`-m gunicorn`). `""` when the executable is the program itself. |
+| `name`, `version` | Display name and the version observed. Properties, not identity: an instance upgraded in place is the same instance. |
+
+**The runner is a column, not a dimension.** The node that runs a program can be of any type: a container (`aws_core__aws_ecs_container`, `computing_core__kubernetes_container`), a host, an operating system, or another program (gunicorn runs tap-web). `tap.computing.host` holds only a host's key, so it cannot name the others.
+
+**The reference form.** `runs_on` is `{"type": <entity_type>, "key": {<entry>: <value>, ...}}` written as JSON with sorted keys, no whitespace (`separators=(",", ":")`) and non-ASCII kept (`ensure_ascii=False`). The key holds exactly the referenced type's `NATURAL_KEY` entries, a dimension entry under its entry name (`dimension:tap.computing.host_type`). It is the reference `fedramp_20x_vdr` writes on an exposure (`req-fedramp-20x-vdr-exposure-2`), so the two give one string for one node. `tap_plugin.computing_core.references.node_ref(entity_type, natural_key)` builds it, and `runner_ref(entity_type, natural_key)` builds it after checking the runner can be keyed. An ECS container's is `{"key":{"container_arn":"arn:aws:ecs:..."},"type":"aws_core__aws_ecs_container"}`. A program running a program nests: the inner program's `runs_on` is a value inside the outer reference's key.
+
+**A runner that cannot be keyed is refused.** A program whose runner's type is not registered, declares no natural key, or is keyless cannot be keyed, and the write is refused naming the type. A runner is never named by its entity id: an id is local to one grid, and a key built on it would not join across grids or survive a reload. A reference whose key entries are not exactly the runner type's `NATURAL_KEY`, that holds a null, or that is not in the canonical spelling is refused too, so one runner has one spelling.
+
+**The interpreter case.** For `python -m gunicorn --bind ...`, `path` is the interpreter, `entry` is `-m gunicorn` and `program_name` is `gunicorn`. Recording only the interpreter would lose what really indicates what is running; `entry` keeps it. Two scripts run by one interpreter in one container are two programs.
+
+**No command line.** The full argv is not stored, neither as a field nor folded into `entry`. Arguments carry secrets (a `--password`, a token in a URL, a connection string), and this plugin removed its free-form fields because a verbatim record with no reader is "a place for secret material to collect" ([Model Catalog](#model-catalog)). `entry` is the script or module only, never its arguments.
+
+**Fixed once written.** `runs_on`, `program_name`, `path` and `entry` do not change on a stored row, as `network`'s name does not (`req-computing-core-network-3`): a program observed with a new path or under a new runner is a new instance, and the old one retires when its collector no longer observes it.
+
+**The edge matches the column.** A writer draws `RUNS_PROGRAM` from the node `runs_on` names. Nothing enforces that yet, as for host-scoped containment (#106).
+
+**Reload, not upgrade.** A program row stored before this requirement has no runner and cannot satisfy the key. Migration `0002_program_instance_key` adds the columns with an empty default and writes no grid rows; a grid holding programs is reloaded (no field deployments, 2026-11-13).
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-computing-core-program-identity-1 | Keyed By What Runs It | Implemented | `program` declares `NATURAL_KEY = ("runs_on", "program_name", "path", "entry")`; `runs_on` and a non-empty `program_name` are required on create. One name, path and entry under two runners is two programs; the same four values are found again as one. `version` is not in the key, so a changed version updates the instance. | `tests/test_program_identity.py::TestKey`. George 2026-11-29 (Q148, Q151). |
+| req-computing-core-program-identity-2 | Canonical Runner Reference | Implemented | `runs_on` is the canonical reference of the runner, and `references.node_ref` builds it exactly as `fedramp_20x_vdr`'s `exposures.node_ref` does (sorted keys, compact separators, non-ASCII kept, key entries the runner type's `NATURAL_KEY`, dimension entries by entry name). A non-canonical spelling, a key with missing, extra or null entries, or a value that is not a reference is refused. | `::TestReference` |
+| req-computing-core-program-identity-3 | Unkeyable Runner Refused | Implemented | A runner whose type is unregistered, declares no `NATURAL_KEY` or is keyless is refused with an error naming the type; `runner_ref` raises the same. No program is keyed by an entity id. | `::TestReference::test_an_unkeyable_runner_is_refused` |
+| req-computing-core-program-identity-4 | Interpreter Entry, No Command Line | Implemented | `entry` holds what an interpreter runs (`/app/manage.py`, `-m gunicorn`) and is `""` when the executable is the program. The type has no field for the command line or arguments. | `::TestKey::test_an_interpreter_entry_is_identity`, `::test_no_command_line_field` |
+| req-computing-core-program-identity-5 | Key Fixed Once Written | Implemented | Patching `runs_on`, `program_name`, `path` or `entry` on a stored program is refused with "fixed once written"; `name` and `version` may change. | `::TestKey::test_the_key_is_fixed_once_written` |
 
 ### Package Dependencies
 ----

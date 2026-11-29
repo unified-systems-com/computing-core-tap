@@ -14,7 +14,7 @@ import tap_plugin.computing_core.models as computing  # noqa: F401 - trigger mod
 from tap_grid.constraints import InvalidEdgeError
 from tap_grid.models import Edge, Entity
 from tap_grid.services import create_edge, delete_node
-from tap_plugin.computing_core.tests.conftest import create_node
+from tap_plugin.computing_core.tests.conftest import create_node, program
 from tap_plugin.computing_core.tests.conftest import dimension_view
 
 EDGES = Path(__file__).resolve().parents[1] / "edges"
@@ -33,8 +33,8 @@ def _node(type_slug: str, payload: dict) -> Entity:
 
 def _nodes() -> dict[str, Entity]:
     return {
-        "program": _node("program", {"program_name": "tap-web"}),
-        "other_program": _node("program", {"program_name": "gunicorn"}),
+        "program": _node("program", program("tap-web")),
+        "other_program": _node("program", program("gunicorn")),
         "root": _node("package", ROOT),
         "dependency": _node("package", DEP),
         "private_key": _node("private_key", {}),

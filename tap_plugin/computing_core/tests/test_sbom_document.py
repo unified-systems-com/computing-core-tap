@@ -17,7 +17,7 @@ from tap_grid.grift.upgrade import build_header
 from tap_grid.models import Entity
 from tap_grid.registry import get_model_class
 from tap_grid.services import create_edge
-from tap_plugin.computing_core.tests.conftest import create_node
+from tap_plugin.computing_core.tests.conftest import create_node, program
 from tap_plugin.computing_core.tests.conftest import dimension_view
 
 TYPE = "computing_core__sbom_document"
@@ -216,8 +216,8 @@ class TestDescribesHost:
         the grid reads an empty INBOUND_EDGES list as "nothing may arrive", which is what this
         type used to declare and no longer does.
         """
-        program = _create("computing_core__program", {"program_name": "syft"})
-        edge = create_edge(program.entity, _create(TYPE, DOCUMENT).entity, "GENERATES_FILE__computing_core")
+        syft = _create("computing_core__program", program("syft"))
+        edge = create_edge(syft.entity, _create(TYPE, DOCUMENT).entity, "GENERATES_FILE__computing_core")
         assert edge.edge_type == "GENERATES_FILE__computing_core"
 
     def test_the_document_side_declares_nothing_inbound(self):
