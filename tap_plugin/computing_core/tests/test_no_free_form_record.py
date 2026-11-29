@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import tap_plugin.computing_core.models as computing  # noqa: F401 — trigger model registration
-from tap_plugin.computing_core.tests.conftest import create_node
+from tap_plugin.computing_core.tests.conftest import create_node, program
 
 from tap_grid.registry import get_model_class
 
@@ -22,7 +22,7 @@ MINIMAL: dict[str, dict] = {
     "computing_core__ip_address": {"network_name": "corp", "address": "10.0.0.1"},
     "computing_core__port": {"network_name": "corp", "address": "10.0.0.1", "transport": "tcp", "port_number": 443},
     "computing_core__tcp_connection": {"name": "c1"},
-    "computing_core__program": {"program_name": "sshd"},
+    "computing_core__program": program("sshd"),
     "computing_core__file": {"file_path": "/etc/ssh/sshd_config"},
     "computing_core__public_key": {"fingerprint": "SHA256:abc"},
     "computing_core__private_key": {"fingerprint": "SHA256:abc"},

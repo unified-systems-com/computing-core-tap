@@ -52,3 +52,14 @@ def host_key(host_type: str, stable_id: str) -> str:
     from tap_grid.natural_key import encode_key_part
 
     return f"{encode_key_part(host_type)}|{encode_key_part(stable_id)}"
+
+
+#: A runner for test programs: an asserted host, as its canonical reference (req-computing-core-program-identity-2).
+RUNNER_HOST = {"dimension:tap.computing.host_type": "assert", "stable_id": "test-runner"}
+
+
+def program(program_name: str, **fields) -> dict:
+    """A ``program`` payload run by the test host: ``runs_on`` is required (req-computing-core-program-identity-1)."""
+    from tap_plugin.computing_core.references import node_ref
+
+    return {"runs_on": node_ref("computing_core__host", RUNNER_HOST), "program_name": program_name, **fields}

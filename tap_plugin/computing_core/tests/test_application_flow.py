@@ -12,7 +12,7 @@ from tap_grid.models import Edge, Entity
 from tap_grid.natural_key import KEYLESS
 from tap_grid.registry import get_model_class
 from tap_grid.services import create_edge, delete_node
-from tap_plugin.computing_core.tests.conftest import create_node
+from tap_plugin.computing_core.tests.conftest import create_node, program
 from tap_plugin.computing_core.tests.conftest import dimension_view
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -95,7 +95,7 @@ class TestApplicationFlow:
 class TestEdges:
     def test_a_flow_joins_any_sender_to_any_receiver(self):
         sender = _create("computing_core__host", COMPUTER)
-        receiver = _create("computing_core__program", {"program_name": "tap-web"})
+        receiver = _create("computing_core__program", program("tap-web"))
         flow = _create(TYPE, {"name": "customers reach tap-web"})
         source = create_edge(sender.entity, flow.entity, "APPLICATION_FLOW_SOURCE__computing_core")
         destination = create_edge(flow.entity, receiver.entity, "APPLICATION_FLOW_DESTINATION__computing_core")
@@ -128,7 +128,7 @@ class TestEdges:
     def test_the_flow_retires_with_either_end_and_leaves_the_other(self, retire, cascade):
         """req-computing-core-application-flow-6: the flow is a compound edge's middle node."""
         sender = _create("computing_core__host", COMPUTER)
-        receiver = _create("computing_core__program", {"program_name": "tap-web"})
+        receiver = _create("computing_core__program", program("tap-web"))
         flow = _create(TYPE, {"name": "f"})
         create_edge(sender.entity, flow.entity, "APPLICATION_FLOW_SOURCE__computing_core")
         create_edge(flow.entity, receiver.entity, "APPLICATION_FLOW_DESTINATION__computing_core")
@@ -153,8 +153,8 @@ class TestEdges:
 
     def test_runs_program_and_runs_image_connect(self):
         container = _create("computing_core__host", {**COMPUTER, "stable_id": "web-a-container", "kind": "container"})
-        gunicorn = _create("computing_core__program", {"program_name": "gunicorn"})
-        web = _create("computing_core__program", {"program_name": "tap-web"})
+        gunicorn = _create("computing_core__program", program("gunicorn"))
+        web = _create("computing_core__program", program("tap-web"))
         image = _create("computing_core__host", IMAGE_HOST)
         for source, edge, target in [
             (container, "RUNS_PROGRAM", gunicorn),  # container -> gunicorn
@@ -166,8 +166,8 @@ class TestEdges:
 
     def test_a_program_may_send_and_receive_a_flow_too(self):
         """Types that declare no edges (program) take the open edges unchanged."""
-        sender = _create("computing_core__program", {"program_name": "gunicorn"})
-        receiver = _create("computing_core__program", {"program_name": "tap-web"})
+        sender = _create("computing_core__program", program("gunicorn"))
+        receiver = _create("computing_core__program", program("tap-web"))
         flow = _create(TYPE, {"name": "gunicorn reaches tap-web"})
         create_edge(sender.entity, flow.entity, "APPLICATION_FLOW_SOURCE__computing_core")
         create_edge(flow.entity, receiver.entity, "APPLICATION_FLOW_DESTINATION__computing_core")
@@ -192,7 +192,7 @@ class TestEdges:
             assert "property_schema" not in definition, slug
             assert definition["default_dimensions"] == {"tap.computing": "runtime"}, slug
         container = _create("computing_core__host", {**COMPUTER, "stable_id": "web-a-container", "kind": "container"})
-        gunicorn = _create("computing_core__program", {"program_name": "gunicorn"})
+        gunicorn = _create("computing_core__program", program("gunicorn"))
         image = _create("computing_core__host", IMAGE_HOST)
         create_edge(container.entity, gunicorn.entity, "RUNS_PROGRAM__computing_core")
         create_edge(container.entity, image.entity, "RUNS_IMAGE__computing_core")
