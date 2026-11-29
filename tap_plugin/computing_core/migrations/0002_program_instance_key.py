@@ -27,6 +27,26 @@ def refuse_stored_programs(apps, schema_editor):
         )
 
 
+def refuse_rollback_over_programs(apps, schema_editor):
+    """Refuse to unapply this migration over any program (req-computing-core-program-identity-6).
+
+    Rolling back drops ``runs_on`` and ``entry``, which are identity: two instances that differ only in their runner
+    or entry would become indistinguishable rows of an unkeyed type. So the reverse stops, changing nothing, when any
+    program row exists (tombstoned included), and says to reload. It is the last operation, so on a rollback it runs
+    first, before any column is dropped. An empty table passes.
+    """
+    alias = schema_editor.connection.alias if schema_editor is not None else "default"
+    program = apps.get_model("computing_core", "Program")
+    count = program._base_manager.using(alias).count()
+    if count:
+        raise StoredProgramsPresent(
+            f"computing_core 0002_program_instance_key refuses to roll back: the database holds {count} "
+            "computing_core__program row(s) keyed by runs_on and entry, and rolling back would drop that identity. "
+            "Reload the grid at the earlier version instead of rolling back (pre-users ruling, 2026-11-13): stand the "
+            "database up fresh and re-import."
+        )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -142,4 +162,6 @@ class Migration(migrations.Migration):
                 name="nk_computing_core__program",
             ),
         ),
+        # Last, so it runs first on a rollback: refuse to drop the identity columns over stored programs (-identity-6).
+        migrations.RunPython(migrations.RunPython.noop, refuse_rollback_over_programs),
     ]

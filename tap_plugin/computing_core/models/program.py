@@ -11,9 +11,10 @@ from tap_plugin.computing_core.references import reference_problem
 from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel
 
-#: What ``entry`` may hold (req-computing-core-program-identity-4): one path with no whitespace that is not a flag
-#: (``/app/manage.py``), or the module form ``-m <dotted.module.name>``. Nothing else: an argument is not an entry.
-ENTRY_PATH = re.compile(r"[^\s\x00-\x1f\x7f-][^\s\x00-\x1f\x7f]*")
+#: What ``entry`` may hold (req-computing-core-program-identity-4): one path of path characters only, not starting
+#: with ``-`` (``/app/manage.py``, ``bin/run-x.sh``), or the module form ``-m <dotted.module.name>``. Nothing else:
+#: ``=``, ``:``, ``@``, ``?``, ``&``, ``%``, a space or a scheme marks an argument or a URL, which can carry a secret.
+ENTRY_PATH = re.compile(r"(?!-)[A-Za-z0-9_.~/+-]+")
 ENTRY_MODULE = re.compile(r"-m [^\W\d]\w*(?:\.[^\W\d]\w*)*")
 
 #: The key fields, fixed once written (req-computing-core-program-identity-5).
@@ -125,7 +126,7 @@ class Program(BaseModel):
         raise ValidationError(
             {
                 "entry": [
-                    "entry is what an interpreter runs: one script path with no whitespace (/app/manage.py) or "
+                    "entry is what an interpreter runs: one script path of the characters A-Z a-z 0-9 _ . ~ / + - (/app/manage.py) or "
                     "'-m <dotted.module>' (-m gunicorn), or empty when the executable is the program. It never holds "
                     "arguments or flags, which can carry secrets; store only the script or module."
                 ]

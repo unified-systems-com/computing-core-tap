@@ -109,7 +109,8 @@ class TestKey:
 
     @pytest.mark.spec("req-computing-core-program-identity-4")
     @pytest.mark.parametrize(
-        "entry", ["", "/app/manage.py", "manage.py", "-m gunicorn", "-m tap.wsgi", "-m http.server", "/opt/app/run-ä.py"]
+        "entry",
+        ["", "/app/manage.py", "manage.py", "bin/run-x.sh", "~/app/run_v2+x.py", "-m gunicorn", "-m tap.wsgi", "-m http.server"],
     )
     def test_an_entry_is_a_path_or_a_module(self, entry):
         assert _create(program("app", path=PYTHON, entry=entry)).entry == entry
@@ -131,6 +132,15 @@ class TestKey:
             " /app/manage.py",
             "/app/manage.py\n",
             "/app/x\x00y",
+            "password=secret",
+            "token=abc",
+            "https://user:secret@example/db",
+            "/app/run.py?token=abc",
+            "/app/a&b",
+            "/app/%41",
+            "user@host",
+            "C:/app/run.py",
+            "/opt/app/run-ä.py",
         ],
     )
     def test_arguments_and_flags_are_refused(self, entry):
@@ -284,6 +294,24 @@ class TestMigration:
     def test_the_refusal_runs_before_any_schema_change(self):
         first = migration.Migration.operations[0]
         assert isinstance(first, migrations.RunPython) and first.code is migration.refuse_stored_programs
-        assert not any(isinstance(op, migrations.RunPython) for op in migration.Migration.operations[1:]), (
+        assert first.reverse_code is migrations.RunPython.noop
+
+    @pytest.mark.spec("req-computing-core-program-identity-6")
+    def test_a_rollback_over_a_program_is_refused_with_the_reload_instruction(self):
+        _create(program("gunicorn"))
+        with pytest.raises(migration.StoredProgramsPresent, match=r"refuses to roll back") as refused:
+            migration.refuse_rollback_over_programs(apps, None)
+        assert "Reload the grid" in str(refused.value)
+
+    @pytest.mark.spec("req-computing-core-program-identity-6")
+    def test_a_rollback_over_an_empty_table_passes(self):
+        migration.refuse_rollback_over_programs(apps, None)
+
+    def test_the_rollback_refusal_runs_before_any_column_is_dropped(self):
+        operations = migration.Migration.operations
+        last = operations[-1]
+        assert isinstance(last, migrations.RunPython) and last.code is migrations.RunPython.noop
+        assert last.reverse_code is migration.refuse_rollback_over_programs
+        assert [op for op in operations if isinstance(op, migrations.RunPython)] == [operations[0], last], (
             "no other data step: the migration writes and deletes nothing"
         )
