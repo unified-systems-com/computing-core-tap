@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.13.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.12.0...v0.13.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* a program write must carry runs_on, a canonical reference of a runner whose type declares a natural key. Existing program rows have none and must be reloaded.
+
+### Features
+
+* a program is a running instance, keyed by what runs it ([636096f](https://github.com/unified-systems-com/computing-core-tap/commit/636096f79bd94f52ef85a7c5a9f6a67a08292708))
+
+
+### Bug Fixes
+
+* entry takes path characters only, and 0002 refuses to roll back over programs ([61d8e6e](https://github.com/unified-systems-com/computing-core-tap/commit/61d8e6e01a3a9bdd0e81aaa71fa8d4c16537005a))
+* program migration fails closed, entry refuses arguments, validate extends the base hook ([2c72c66](https://github.com/unified-systems-com/computing-core-tap/commit/2c72c66da219ab9b33ab200cf5147596709dd775))
+
 ## [0.12.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.11.4...v0.12.0) (2026-11-29)
 
 
