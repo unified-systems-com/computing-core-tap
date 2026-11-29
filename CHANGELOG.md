@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.11.4...v0.12.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* needs TAP >= 0.6.0; a database holding the pre-reset chain must be reloaded.
+
+### Features
+
+* reset to one 0001_baseline at the TAP 0.6.0 floor ([91172e1](https://github.com/unified-systems-com/computing-core-tap/commit/91172e1ab031808bc8011a07a96109eb31b56d5d))
+
 ## [0.11.4](https://github.com/unified-systems-com/computing-core-tap/compare/v0.11.3...v0.11.4) (2026-11-28)
 
 
