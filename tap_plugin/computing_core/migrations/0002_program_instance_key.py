@@ -3,6 +3,30 @@
 from django.db import migrations, models
 
 
+class StoredProgramsPresent(RuntimeError):
+    """The database holds program rows written before programs were keyed; this migration will not run over them."""
+
+
+def refuse_stored_programs(apps, schema_editor):
+    """Refuse to migrate a database that holds any program (req-computing-core-program-identity-6).
+
+    A program stored before this migration has no runner, and its key cannot be filled in: which node ran it was
+    never recorded. Pre-users, the grid is reloaded rather than migrated (ruled 2026-11-13), and a migration writes
+    no grid rows (boot cannot delete them). So the migration stops before any schema change, changing nothing, and
+    says what to do. An empty table (every fresh install, and the from-zero replay) passes.
+    """
+    alias = schema_editor.connection.alias if schema_editor is not None else "default"
+    program = apps.get_model("computing_core", "Program")
+    count = program._base_manager.using(alias).count()  # every row, tombstoned ones too: none has a runner
+    if count:
+        raise StoredProgramsPresent(
+            f"computing_core 0002_program_instance_key refuses to run: the database holds {count} "
+            "computing_core__program row(s) written before a program was keyed by the node that runs it, and their "
+            "runs_on cannot be filled in. Reload the grid instead of migrating it (pre-users ruling, 2026-11-13): "
+            "stand the database up fresh and re-import."
+        )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -11,6 +35,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        # First: refuse a database holding programs before any schema change (req-computing-core-program-identity-6).
+        migrations.RunPython(refuse_stored_programs, migrations.RunPython.noop),
         migrations.AddField(
             model_name="historicalprogram",
             name="entry",

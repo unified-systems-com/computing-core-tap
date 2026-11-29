@@ -1,5 +1,6 @@
 """Program — a running instance: the processes one execution of an executable started, keyed by what runs it."""
 
+import re
 from typing import Any, ClassVar
 
 from django.core.exceptions import ValidationError
@@ -9,6 +10,11 @@ from tap_plugin.computing_core.references import reference_problem
 
 from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel
+
+#: What ``entry`` may hold (req-computing-core-program-identity-4): one path with no whitespace that is not a flag
+#: (``/app/manage.py``), or the module form ``-m <dotted.module.name>``. Nothing else: an argument is not an entry.
+ENTRY_PATH = re.compile(r"[^\s\x00-\x1f\x7f-][^\s\x00-\x1f\x7f]*")
+ENTRY_MODULE = re.compile(r"-m [^\W\d]\w*(?:\.[^\W\d]\w*)*")
 
 #: The key fields, fixed once written (req-computing-core-program-identity-5).
 KEY_FIELDS: tuple[str, ...] = ("runs_on", "program_name", "path", "entry")
@@ -73,7 +79,7 @@ class Program(BaseModel):
         "program_name": {"validation": "jsonschema", "schema": {"type": "string", "minLength": 1}},
         "version": {"validation": "jsonschema", "schema": {"type": "string"}},
         "path": {"validation": "jsonschema", "schema": {"type": "string"}},
-        "entry": {"validation": "jsonschema", "schema": {"type": "string"}},
+        "entry": {"validation": "function"},
     }
     CREATE_REQUIRED: ClassVar[list[str]] = ["runs_on", "program_name"]
 
@@ -109,8 +115,26 @@ class Program(BaseModel):
         if problem is not None:
             raise ValidationError({"runs_on": [problem]})
 
+    def validate_entry(self) -> None:
+        """``entry`` is ``""``, one path, or ``-m <module>``; never arguments (req-computing-core-program-identity-4)."""
+        value = self.entry
+        if not isinstance(value, str):
+            raise ValidationError({"entry": ["entry must be a string."]})
+        if value == "" or ENTRY_PATH.fullmatch(value) or ENTRY_MODULE.fullmatch(value):
+            return
+        raise ValidationError(
+            {
+                "entry": [
+                    "entry is what an interpreter runs: one script path with no whitespace (/app/manage.py) or "
+                    "'-m <dotted.module>' (-m gunicorn), or empty when the executable is the program. It never holds "
+                    "arguments or flags, which can carry secrets; store only the script or module."
+                ]
+            }
+        )
+
     def validate(self) -> None:
         """The key fields do not change once the program exists (req-computing-core-program-identity-5)."""
+        super().validate()
         if self.pk is None:
             return
         stored = type(self).objects.filter(pk=self.pk).values(*KEY_FIELDS).first()

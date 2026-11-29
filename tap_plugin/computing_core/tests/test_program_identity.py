@@ -5,6 +5,7 @@ The key is ``(runs_on, program_name, path, entry)``; ``runs_on`` is the canonica
 no command line is stored. Ruled by George 2026-11-29 (regscale session Q148, Q151).
 """
 
+import importlib
 import json
 import uuid
 
@@ -13,11 +14,17 @@ import tap_plugin.computing_core.models as computing  # noqa: F401 — trigger m
 from tap_plugin.computing_core.references import UnkeyableRunnerError, node_ref, reference_problem, runner_ref
 from tap_plugin.computing_core.tests.conftest import RUNNER_HOST, create_node, program
 
+from django.apps import apps
+from django.db import migrations
+
 from tap_grid.grift import grift_import
 from tap_grid.grift.upgrade import build_header
 from tap_grid.models import Entity
 from tap_grid.registry import get_model_class
-from tap_grid.services import patch_node
+from tap_grid.models import BaseModel
+from tap_grid.services import delete_node, patch_node
+
+migration = importlib.import_module("tap_plugin.computing_core.migrations.0002_program_instance_key")
 
 TYPE = "computing_core__program"
 HOST_TYPE = "dimension:tap.computing.host_type"
@@ -99,6 +106,60 @@ class TestKey:
         assert len({manage.pk, gunicorn.pk, bare.pk}) == 3
         assert bare.entry == ""
         assert (gunicorn.path, gunicorn.entry, gunicorn.program_name) == (PYTHON, "-m gunicorn", "gunicorn")
+
+    @pytest.mark.spec("req-computing-core-program-identity-4")
+    @pytest.mark.parametrize(
+        "entry", ["", "/app/manage.py", "manage.py", "-m gunicorn", "-m tap.wsgi", "-m http.server", "/opt/app/run-ä.py"]
+    )
+    def test_an_entry_is_a_path_or_a_module(self, entry):
+        assert _create(program("app", path=PYTHON, entry=entry)).entry == entry
+
+    @pytest.mark.spec("req-computing-core-program-identity-4")
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            "python app.py --password x",
+            "app.py --password x",
+            "/app/manage.py runserver",
+            "-m gunicorn --bind 0.0.0.0:8000",
+            "--password=x",
+            "-c print(1)",
+            "-m",
+            "-m 9lives",
+            "-m gunicorn.",
+            "-mgunicorn",
+            " /app/manage.py",
+            "/app/manage.py\n",
+            "/app/x\x00y",
+        ],
+    )
+    def test_arguments_and_flags_are_refused(self, entry):
+        result = create_node(TYPE, program("app", path=PYTHON, entry=entry))
+        assert not result.success
+        assert "never holds arguments" in _errors(result)
+
+    @pytest.mark.spec("req-computing-core-program-identity-4")
+    def test_a_patch_cannot_slip_arguments_into_entry_either(self):
+        node = _create(program("app", path=PYTHON))
+        result = patch_node(node.entity_id, {"entry": "app.py --token abc"})
+        assert not result.success
+
+    @pytest.mark.spec("req-computing-core-program-identity-5")
+    def test_the_whole_record_hook_extends_the_base_hook(self, monkeypatch):
+        def base_refuses(self):
+            from django.core.exceptions import ValidationError
+
+            raise ValidationError({"__all__": ["base hook ran"]})
+
+        monkeypatch.setattr(BaseModel, "validate", base_refuses)
+        result = create_node(TYPE, program("gunicorn"))
+        assert not result.success
+        assert "base hook ran" in _errors(result)
+
+    @pytest.mark.spec("req-computing-core-program-identity-5")
+    def test_base_field_validation_still_applies(self):
+        result = create_node(TYPE, program("gunicorn", version=7))
+        assert not result.success
 
     @pytest.mark.spec("req-computing-core-program-identity-4")
     def test_no_command_line_field(self):
@@ -185,3 +246,44 @@ class TestReference:
         result = create_node(TYPE, {"runs_on": node_ref(entity_type, {"entity_id": "x"}), "program_name": "gunicorn"})
         assert not result.success
         assert entity_type in _errors(result)
+
+
+@pytest.mark.django_db
+class TestMigration:
+    """0002 refuses a database holding programs (req-computing-core-program-identity-6).
+
+    The test database is built from the models, so the migration's first ``RunPython`` is called directly, with the
+    live app registry standing in for the migration's historical one (it reads only the table's row count).
+    """
+
+    @pytest.mark.spec("req-computing-core-program-identity-6")
+    def test_a_database_with_a_program_is_refused_with_the_reload_instruction(self):
+        _create(program("gunicorn"))
+        with pytest.raises(migration.StoredProgramsPresent, match=r"Reload the grid") as refused:
+            migration.refuse_stored_programs(apps, None)
+        assert "1 computing_core__program row" in str(refused.value)
+
+    @pytest.mark.spec("req-computing-core-program-identity-6")
+    def test_a_tombstoned_program_is_refused_too(self):
+        node = _create(program("gunicorn"))
+        assert delete_node(node.entity_id).success
+        assert Entity.objects.get(pk=node.entity_id).deleted_at is not None
+        with pytest.raises(migration.StoredProgramsPresent):
+            migration.refuse_stored_programs(apps, None)
+
+    @pytest.mark.spec("req-computing-core-program-identity-6")
+    def test_an_empty_table_passes_and_changes_nothing(self):
+        _create_host = create_node(
+            "computing_core__host", {"host_type": "assert", "stable_id": "not-a-program", "kind": "container"}
+        )
+        assert _create_host.success
+        before = Entity.objects.count()
+        migration.refuse_stored_programs(apps, None)
+        assert Entity.objects.count() == before
+
+    def test_the_refusal_runs_before_any_schema_change(self):
+        first = migration.Migration.operations[0]
+        assert isinstance(first, migrations.RunPython) and first.code is migration.refuse_stored_programs
+        assert not any(isinstance(op, migrations.RunPython) for op in migration.Migration.operations[1:]), (
+            "no other data step: the migration writes and deletes nothing"
+        )
