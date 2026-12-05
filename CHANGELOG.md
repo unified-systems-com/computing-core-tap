@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.0...v0.13.1) (2026-12-05)
+
+
+### Documentation
+
+* **spec:** record the qualys-host host type ([f83fc65](https://github.com/unified-systems-com/computing-core-tap/commit/f83fc652fa4c76f591620fb915755509f54dbf76))
+* **spec:** record the qualys-host host type ([5896511](https://github.com/unified-systems-com/computing-core-tap/commit/5896511232503792c420758b2d5d2db04d278dd8))
+
 ## [0.13.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.12.0...v0.13.0) (2026-11-29)
 
 
