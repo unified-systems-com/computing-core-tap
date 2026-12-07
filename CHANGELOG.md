@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.0...v0.13.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* raise the tap floor to v0.7.1 with the boot-record identity block (tap[#1760](https://github.com/unified-systems-com/computing-core-tap/issues/1760)) ([2a6be03](https://github.com/unified-systems-com/computing-core-tap/commit/2a6be03470d5215a5d9ed84db419da4035384ce8))
+* raise the tap floor to v0.7.1 with the boot-record identity block (tap[#1760](https://github.com/unified-systems-com/computing-core-tap/issues/1760)) ([8638f39](https://github.com/unified-systems-com/computing-core-tap/commit/8638f39291fd920d26b495a17e474ea0bd5ea6eb))
+
+
+### Documentation
+
+* **spec:** record the qualys-host host type ([f83fc65](https://github.com/unified-systems-com/computing-core-tap/commit/f83fc652fa4c76f591620fb915755509f54dbf76))
+* **spec:** record the qualys-host host type ([5896511](https://github.com/unified-systems-com/computing-core-tap/commit/5896511232503792c420758b2d5d2db04d278dd8))
+
 ## [0.13.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.12.0...v0.13.0) (2026-11-29)
 
 
