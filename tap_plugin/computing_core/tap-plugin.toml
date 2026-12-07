@@ -11,7 +11,7 @@ plugin_version = "0.13.0" # x-release-please-version
 # usable_in_keys dimension, unified-systems-com/tap PR 1356) and the spine copies on typed rows (tap PR 1352).
 # 0.6.0: the migration reset (unified-systems-com/tap#1397, D4): this plugin's one 0001_baseline depends on
 # tap_grid 0001_baseline, and its GRIFT is stamped at the 0.6.0 record floors (spine 2, batch 2).
-requires_tap = ">=0.6.0"  # 0001_baseline depends on tap_grid 0001_baseline (core v0.6.0 migration reset)
+requires_tap = ">=0.7.0"  # 0001_baseline depends on tap_grid 0001_baseline (core v0.6.0 migration reset)
 slug = "computing_core"
 name = "TAP Computing Core"
 description = "Vendor-neutral primitives for modern computing systems: hosts and their local accounts and groups, interfaces, addresses, ports, connections, programs, and files, and the software inventory of a host: operating systems, packages, libraries and the crypto providers they carry."
