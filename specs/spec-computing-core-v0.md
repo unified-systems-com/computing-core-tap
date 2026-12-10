@@ -546,11 +546,11 @@ Status: `Implemented`
 
 A `host_group` is a named set of hosts that some authority keeps together, such as an AWS Auto Scaling group or the hosts one AWS tag declares. A host joins a group by `MEMBER_OF_HOST_GROUP`. It lets a consumer address a set of hosts as one thing, for example a vulnerability-reporting profile that applies to a whole group.
 
-Ruled by George 2026-12-10, on the stackarmor_vdr critical path (tap-sessions handoffs `2026-12-10-stackarmor-vdr/RULING.md`), verbatim:
+Ruled by George 2026-12-10, on the stackarmor_vdr critical path (source: tap-sessions handoffs `2026-12-10-stackarmor-vdr/RULING.md`):
 
-- Q6b: "computing_core gains a generic host group node with a membership edge; aws_core maps to it."
-- Q12: "let's make it a configurable action in aws_core"
-- Q15: "Q15 recommendation 1, across accounts" (one configurable aws_core action fills every host group from AWS, each source declared in its config; a tag group is one group across all AWS accounts).
+- Q6: George chose option b of atc2's Q6 ("computing_core gains a generic host group node with a membership edge; aws_core maps to it"; the quoted words are atc2's option text). His words: "Q6 b, however how would we then map aws tags to host group, …".
+- Q12, verbatim: "let's make it a configurable action in aws_core"
+- Q15, verbatim: "Q15 recommendation 1, across accounts". In atc2's reading, one configurable aws_core action fills every host group from AWS, with each source declared in its config, and a tag group is one group across all AWS accounts.
 
 #### Implementation
 
@@ -573,7 +573,7 @@ Ruled by George 2026-12-10, on the stackarmor_vdr critical path (tap-sessions ha
 
 aws_core fills both, from one configurable action whose config declares each source; nothing is mapped unless it is declared. computing_core only documents the conventions and writes no groups itself.
 
-**Lengths.** No vendor length is assumed (owner ruling on vendor lengths). `stable_id` and `name` are unbounded text columns, never cut: AWS documents an Auto Scaling group ARN of up to 1600 characters, a tag key of up to 128 and a tag value of up to 256, so an encoded `aws-tag` id can exceed 385 characters once a key's `=` or `%` is encoded. The natural-key machinery needs no bound (core's spine natural key is text, and `program` already keys on text columns). Only the display projection the grid copies to `Entity.name` (255) is clamped, through core's `clamp_to_fields` (`req-grid-node-display`); identity reads `stable_id`, which is kept whole.
+**Lengths.** No vendor length is assumed (owner ruling on vendor lengths). `stable_id` and `name` are unbounded text columns, never cut: AWS documents an Auto Scaling group ARN of up to 1600 characters, a tag key of up to 128 and a tag value of up to 256, so an encoded `aws-tag` id can exceed 385 characters once a key's `=` or `%` is encoded. The natural-key machinery needs no bound, but core's default search index is a btree, whose entries are capped at about 2704 bytes, and a 1600-character ARN with multi-byte characters in the group name passes that. So the model declares the search index itself, under core's own name (`nk_computing_core__host_group`, which core then does not generate), as a **hash** index on `stable_id`: it has no entry-size cap and serves the equality lookup the key search makes, as core's own hash index on the spine's `natural_key` does. Only the display projection the grid copies to `Entity.name` (255) is clamped, through core's `clamp_to_fields` (`req-grid-node-display`); identity reads `stable_id`, which is kept whole.
 
 **Membership.**
 
@@ -589,7 +589,7 @@ The direction (member -> group) matches `MEMBER_OF_GROUP` (`os_user` -> `os_grou
 | --- | --- | :---: | --- | --- |
 | req-computing-core-host-group-1 | One Host Group Type, Keyed Like Host | Implemented | `computing_core__host_group` exists with `tap.computing: host`. Its natural key is `(dimension:tap.computing.host_group_type, stable_id)`; both are required on create, and the same group type and `stable_id` resolve to one node, across a rename of `name`. The same `stable_id` under another group type is another node. | Ruled by George 2026-12-10 (Q6b). `tests/test_host_group.py::TestHostGroupIdentity` |
 | req-computing-core-host-group-2 | The Group Type Is Open | Implemented | The seed declares `tap.computing.host_group_type` with a fixed id, `usable_in_keys` and with no `values`. Its description documents exactly the ruled conventions (`aws-autoscaling-group`, `aws-tag`), and a group type nobody has documented yet is accepted and its `stable_id` is not checked. | Ruled by George 2026-12-10 (Q6b, Q12, Q15). `tests/test_host_group.py::TestTheGroupTypeIsOpen`, `tests/test_dimension_seed.py::TestIdentityDimensions` |
-| req-computing-core-host-group-3 | The Documented Conventions' Shapes | Implemented | An `aws-autoscaling-group` group's `stable_id` is an Auto Scaling group ARN; a bare group name, another service's ARN, a short account, a non-uuid or a missing name is refused. An `aws-tag` group's `stable_id` is `aws_tag_group_stable_id(key, value)`: a non-empty key with no literal `=` and `%` only as `%25`/`%3D`, then `=`, then the value as written. Both are stored whole: a 1600-character ARN and an id built from a 128-character key and a 256-character value, both holding `=`, round-trip unchanged. | `tests/test_host_group.py::TestAutoScalingGroupArn`, `::TestAwsTagStableId`, `::TestAwsTagGroup` |
+| req-computing-core-host-group-3 | The Documented Conventions' Shapes | Implemented | An `aws-autoscaling-group` group's `stable_id` is an Auto Scaling group ARN; a bare group name, another service's ARN, a short account, a non-uuid or a missing name is refused. An `aws-tag` group's `stable_id` is `aws_tag_group_stable_id(key, value)`: a non-empty key with no literal `=` and `%` only as `%25`/`%3D`, then `=`, then the value as written. Both are stored whole: a 1600-character ARN and an id built from a 128-character key and a 256-character value, both holding `=`, round-trip unchanged, as does a `stable_id` of more than 2704 bytes (the search index is a hash index, not a btree). | `tests/test_host_group.py::TestAutoScalingGroupArn`, `::TestAwsTagStableId`, `::TestAwsTagGroup` |
 | req-computing-core-host-group-4 | Membership Is A Reference | Implemented | `MEMBER_OF_HOST_GROUP` connects only `host` -> `host_group`, carries no properties (any property is refused), and declares no identity discriminators. A host may be in several groups. Retiring a group ends its memberships and leaves its hosts; retiring a host leaves its groups. | Ruled by George 2026-12-10 (Q6b). `tests/test_host_group.py::TestMembership` |
 
 ### Container Image Facts

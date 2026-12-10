@@ -111,6 +111,16 @@ class TestTheGroupTypeIsOpen:
         for convention in HOST_GROUP_TYPES:
             assert f"{convention} (" in self._seeded()["description"], convention
 
+    @pytest.mark.spec("req-computing-core-host-group-3")
+    @pytest.mark.django_db
+    def test_an_id_past_the_btree_entry_cap_is_stored_and_found(self):
+        """A btree entry is capped near 2704 bytes; the declared hash index has no cap (AI review, PR 128)."""
+        assert get_model_class(GROUP)._meta.indexes[0].__class__.__name__ == "HashIndex"
+        stable_id = "é" * 2000  # 4000 bytes in UTF-8
+        assert create_node(GROUP, {"host_group_type": "some-future-type", "stable_id": stable_id}).success
+        found = get_model_class(GROUP).find_existing(**{HOST_GROUP_TYPE_ENTRY: "some-future-type", "stable_id": stable_id})
+        assert found is not None and found.stable_id == stable_id
+
     @pytest.mark.django_db
     def test_an_undocumented_group_type_is_accepted_and_unchecked(self):
         assert create_node(GROUP, {"host_group_type": "some-future-type", "stable_id": "any shape at all"}).success

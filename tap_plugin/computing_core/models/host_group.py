@@ -3,6 +3,7 @@
 import re
 from typing import Any, ClassVar
 
+from django.contrib.postgres.indexes import HashIndex
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -55,9 +56,10 @@ class HostGroup(BaseModel):
     aws_core fills both, from one configurable action; computing_core only documents them. The
     dimension is open: other group types are documented in the spec as they are ruled.
 
-    Ruled by George 2026-12-10 (stackarmor_vdr critical path): Q6b, "computing_core gains a generic
-    host group node with a membership edge; aws_core maps to it"; Q12, "let's make it a configurable
-    action in aws_core"; Q15, "Q15 recommendation 1, across accounts".
+    Ruled by George 2026-12-10 (stackarmor_vdr critical path, source RULING.md): he chose option b of
+    atc2's Q6 ("computing_core gains a generic host group node with a membership edge; aws_core maps
+    to it", atc2's option text); Q12, verbatim, "let's make it a configurable action in aws_core";
+    Q15, verbatim, "Q15 recommendation 1, across accounts".
 
     Spec: specs/spec-computing-core-v0.md (req-computing-core-host-group).
     """
@@ -113,6 +115,12 @@ class HostGroup(BaseModel):
 
     class Meta(BaseModel.Meta):
         db_table = "computing_core__host_group"
+        # The natural-key search index, declared here under core's own name so core does not generate
+        # its default btree (tap_grid.models._install_natural_key_index skips a declared one). A btree
+        # entry is capped near 2704 bytes, which an unbounded stable_id can pass (a 1600-character ARN
+        # with multi-byte characters in the group name); a hash index has no such cap and serves the
+        # equality lookup the key search makes. Core indexes the spine's natural_key the same way.
+        indexes = [HashIndex(fields=["stable_id"], name="nk_computing_core__host_group")]
 
     def host_group_type(self) -> str | None:
         """This group's ``tap.computing.host_group_type``, from the dimensions it is (or is being) written with."""
