@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.2](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.1...v0.13.2) (2026-12-10)
+
+
+### Features
+
+* host_group node and MEMBER_OF_HOST_GROUP (SAV-1/SAV-2) ([d438fc5](https://github.com/unified-systems-com/computing-core-tap/commit/d438fc5c911fc30f040c969c340b42464de1182a))
+* host_group node and MEMBER_OF_HOST_GROUP (SAV-1/SAV-2) ([5116e1e](https://github.com/unified-systems-com/computing-core-tap/commit/5116e1e0a11edace18be1cfaf378f1b83871130c))
+
+
+### Bug Fixes
+
+* hash-index host_group.stable_id and correct the Q6 citation ([623964d](https://github.com/unified-systems-com/computing-core-tap/commit/623964df8dded28c5217818463dc53375d1d14a4))
+
 ## [0.13.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.0...v0.13.1) (2026-12-07)
 
 
