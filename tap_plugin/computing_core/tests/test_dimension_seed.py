@@ -31,6 +31,8 @@ EXPECTED = {
     # The identity dimensions that replace the realm columns (unified-systems-com/tap#1355).
     "tap.computing.host_type": "01a20e6d-2ef0-7a91-b27d-d56e95fc90a1",
     "tap.computing.kubernetes_cluster_type": "01a20e6d-2ef0-7cbf-82f7-585a9a306351",
+    # The host group's identity dimension (George 2026-12-10, stackarmor_vdr critical path Q6b).
+    "tap.computing.host_group_type": "01a26167-a2e5-71ef-8dd3-0557d4eed4dd",
 }
 
 CREDENTIAL = "tap.computing.credential"
@@ -176,6 +178,7 @@ class TestIdentityDimensions:
         assert keyed == {
             "tap.computing.host_type",
             "tap.computing.kubernetes_cluster_type",
+            "tap.computing.host_group_type",
             "tap.computing.host",
             "tap.computing.network_name",
         }
@@ -184,12 +187,13 @@ class TestIdentityDimensions:
 
     def test_the_type_dimensions_are_open_and_document_their_conventions(self) -> None:
         """Open lists with TAP conventions, never closed ones (George 2026-11-24, dimensional-reload Q4c)."""
-        from tap_plugin.computing_core.key_dimensions import HOST_TYPES, KUBERNETES_CLUSTER_TYPES
+        from tap_plugin.computing_core.key_dimensions import HOST_GROUP_TYPES, HOST_TYPES, KUBERNETES_CLUSTER_TYPES
 
         seeded = {node["node"]["name"]: node["node"] for node in _nodes()}
         for name, conventions in (
             ("tap.computing.host_type", HOST_TYPES),
             ("tap.computing.kubernetes_cluster_type", KUBERNETES_CLUSTER_TYPES),
+            ("tap.computing.host_group_type", HOST_GROUP_TYPES),
         ):
             assert seeded[name].get("values") is None, f"{name} must stay open"
             for value in conventions:

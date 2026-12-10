@@ -103,6 +103,12 @@ class Host(BaseModel):
             "nodes": [{"type": "computing_core__application_flow"}],
             "edges": [{"type": "APPLICATION_FLOW_SOURCE__computing_core"}],
         },
+        # A host may be a member of host groups: a reference, never containment, so it is not in
+        # CONTAINMENT_EDGES (req-computing-core-host-group-4).
+        {
+            "nodes": [{"type": "computing_core__host_group"}],
+            "edges": [{"type": "MEMBER_OF_HOST_GROUP__computing_core"}],
+        },
     ]
     # An SBOM document inventories the host; the document is a reference, never containment.
     INBOUND_EDGES: ClassVar[list[dict[str, Any]]] = [
