@@ -8,6 +8,11 @@
   "targets": [
     "computing_core__host_group"
   ],
+  "property_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
   "identity": {
     "discriminators": []
   },

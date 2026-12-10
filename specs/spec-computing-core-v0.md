@@ -35,6 +35,7 @@ Networking is an especially important part of this layer. v0 should model the st
 | req-computing-core-tcp | [TCP Connection Modeling](#tcp-connection-modeling) | Proposed | TCP connections are modeled as nodes rather than edges |
 | req-computing-core-application-flow | [Application Flow Modeling](#application-flow-modeling) | Implemented | `application_flow`: name and description only, keyless; `APPLICATION_FLOW_SOURCE` and `APPLICATION_FLOW_DESTINATION` (names deliberately not `<ACTION>_<OBJECT>`), open at both ends; a flow retires with either end, through its `COMPOUND_EDGE` declaration (core 0.4.3) |
 | req-computing-core-host | [Host Modeling](#host-modeling) | Implemented | One `host` type for every OS-bearing environment; physical-versus-virtual is `kind`; keyed `(tap.computing.host_type, stable_id)` |
+| req-computing-core-host-group | [Host Group Modeling](#host-group-modeling) | Implemented | `host_group`: a named set of hosts, keyed `(tap.computing.host_group_type, stable_id)`; open group type with two conventions, `aws-autoscaling-group` and `aws-tag`; `MEMBER_OF_HOST_GROUP` host -> group, a reference |
 | req-computing-core-image-facts | [Container Image Facts](#container-image-facts) | Implemented | Architecture on any host, and size, layer count and build time on an image host; nullable, outside the key |
 | req-computing-core-image-tag | [Image Tag Modeling](#image-tag-modeling) | Implemented | `image_tag`: a registry, repository and tag name that points at image hosts through `TAGS_IMAGE`; a short Docker Hub reference is expanded so every writer's tags join |
 | req-computing-core-kubernetes | [Kubernetes Runtime Placement](#kubernetes-runtime-placement) | In Development | First cut: `kubernetes_cluster` keyed `(tap.computing.kubernetes_cluster_type, stable_id)`; `kubernetes_namespace`, `kubernetes_pod` and `kubernetes_node` keyed by uid; `kubernetes_container` keyed `(pod_uid, name)`; six edges; a node's machine is a `host` under a new host type |
@@ -187,7 +188,7 @@ also previews that plugin's eventual domain dimension key.
 | req-computing-core-dimensions-8 | Kubernetes Namespace Dimension Node | Implemented | The seed declares `tap.computing.kubernetes_namespace` with a fixed id: the namespace a thing belongs to, valued by the namespace's natural key (its `uid`), open. Stamped on pods and containers, and on the namespace itself with its own value; a scope label, never part of a natural key. | Ruled by George 2026-11-12 (aws-build Q53). `tests/test_dimension_seed.py` |
 | req-computing-core-dimensions-9 | Cloud Dimension Node | Implemented | The seed declares `tap.computing.cloud`: the cloud provider a thing belongs to (`aws` today), open, never part of a natural key. computing_core owns it because clouds are a computing concern, not core's. It keeps the id of aws_core's former `tap.cloud` node (`019dd143-3e8f-73e4-b0fa-e62ac923065d`), so identity carries over; aws_core renames its type defaults and rows to `tap.computing.cloud` and stops seeding that id. | Ruled by George 2026-11-12 (aws-build Q56). `tests/test_dimension_seed.py` |
 | req-computing-core-dimensions-10 | Credential Dimension Node | Implemented | The seed declares `tap.computing.credential` with a fixed id: the kind of credential a thing is, **open**, never part of a natural key. Its description documents the starting vocabulary (`access_key`, `password`, `ssh_key`, `certificate`, `api_key`, `token`, `crypto_key`, `secret_store` and `mfa_device`), and the node declares no `values`, so a plugin uses a documented kind where one fits rather than coining a near-synonym, and a kind nobody has documented yet is not refused. One dimension, so one indexed filter finds every credential across all plugins and the value splits the kinds; a type whose instances are credentials declares it in its defaults. `crypto_key` covers KMS keys and this plugin's `private_key` and `public_key`, which carry it beside `tap.computing: storage`; `secret_store` covers a container of credentials (a Secrets Manager secret, an SSM SecureString parameter); `password` covers login profiles and service-specific username/password credentials. `mfa_device` covers a multi-factor device bound to an identity (an IAM virtual MFA device). Identities, policies and things that only reference a credential do not carry it. Named credential, not secret: certificates and public keys are not secret, and TAP already says secret for the credentials it holds itself. A new kind is documented by adding it to the description, shipped in a new seed batch. | Ruled by George 2026-11-23 (aws-build Q146a-c; computing-core#97); open, with `mfa_device` added, 2026-11-24 (Q151a, d). `tests/test_dimension_seed.py` |
-| req-computing-core-dimensions-11 | Identity Dimensions | Implemented | Every dimension a computing_core natural key names is seeded with `usable_in_keys: true`: `tap.computing.host_type` and `tap.computing.kubernetes_cluster_type` (new; open, with their conventions in the "in use" tables here and in `key_dimensions.py`), `tap.computing.host` and `tap.computing.network_name`. The keys name them through `tap_grid.natural_key.dimension_entry`, so no type carries a string column standing in for a dimension. | `tests/test_dimension_seed.py::TestIdentityDimensions`. unified-systems-com/tap#1355; ruled by George 2026-11-24 (dimensional-reload Q1, Q3 reading B, Q2). |
+| req-computing-core-dimensions-11 | Identity Dimensions | Implemented | Every dimension a computing_core natural key names is seeded with `usable_in_keys: true`: `tap.computing.host_type` and `tap.computing.kubernetes_cluster_type` (new; open, with their conventions in the "in use" tables here and in `key_dimensions.py`), `tap.computing.host_group_type` (added 2026-12-10 for `host_group`, open, `req-computing-core-host-group-2`), `tap.computing.host` and `tap.computing.network_name`. The keys name them through `tap_grid.natural_key.dimension_entry`, so no type carries a string column standing in for a dimension. | `tests/test_dimension_seed.py::TestIdentityDimensions`. unified-systems-com/tap#1355; ruled by George 2026-11-24 (dimensional-reload Q1, Q3 reading B, Q2). |
 | req-computing-core-web-marker-1 | Web-Native Dual Tag | Proposed | `web_host`/`web_document` and any web-native edges carry `tap.web: native` alongside their `tap.computing` value, so a future `web_core` split is a one-shot lift by `tap.web`. | The two web edges were retired 2026-10-02 (computing-core#25). |
 
 #### Open Questions
@@ -208,7 +209,7 @@ The initial v0 model set is:
 
 | Category | Models | Notes |
 | --- | --- | --- |
-| Compute | `host`; planned: `virtual_machine`, `container` | `host` is built (one type, `kind` says which environment); the two planned rows can still be minted as specialisations if a consumer needs them |
+| Compute | `host`, `host_group`; planned: `virtual_machine`, `container` | `host` is built (one type, `kind` says which environment); `host_group` is built since 2026-12-10 ([Host Group Modeling](#host-group-modeling)); the two planned rows can still be minted as specialisations if a consumer needs them |
 | Runtime | `operating_system`, `program`, `process`; built since 2026-10-14: `operating_system`, `package`, `library`, `crypto_provider`; since 2026-10-15 `source_package`; since 2026-10-21 `module` | Operating context plus executable/runtime units, and the software inventory of a host: see [Package](#package-modeling), [Source Package](#source-package-modeling), [Library](#library-modeling), [Operating System](#operating-system-modeling), [Crypto Provider](#crypto-provider-modeling) |
 | Storage | `storage_volume`, `filesystem`, `file` | Generic storage abstraction plus mounted and contained data |
 | Networking | `network`, `network_interface`, `ip_address`, `loopback_address`, `ip_subnet`, `port` | Stable IP-stack primitives |
@@ -240,6 +241,7 @@ Definitions and intent:
 - **application_flow**: a conceptual aggregate of traffic between a source and a destination, a node the sender and receiver hang from by two edges ([Application Flow](#application-flow-modeling))
 - **application_protocol**: a generic protocol concept that rides above transport and can later branch into specific protocols
 - **host**: a computing environment that runs an operating system and executes programs (workstation, server, VM, container, CI runner, cloud dev environment); see [Host Modeling](#host-modeling)
+- **host_group**: a named set of hosts that some authority keeps together (an AWS Auto Scaling group, the hosts one AWS tag declares); hosts join it by `MEMBER_OF_HOST_GROUP`, a reference. See [Host Group Modeling](#host-group-modeling)
 - **os_user**: an account in one host's own account database (`/etc/passwd`, a Windows local account); not a person. See [OS Accounts And Groups](#os-accounts-and-groups)
 - **os_group**: a group in one host's own account database (`/etc/group`, a Windows local group)
 - **web_host**: a named internet host that serves content over HTTP(S), identified by hostname (e.g. `cisa.gov`). For external/unmanaged hosts this models the serving origin, not its internal compute.
@@ -530,9 +532,65 @@ A `host` is a computing environment that runs an operating system and executes p
 | req-computing-core-host-3 | Host Contains Its Local Principals | Implemented | Retiring a host with `cascade="contained"` retires the `os_user` and `os_group` nodes it defines. | `tests/test_host_and_os_accounts.py::TestEdges::test_a_host_retires_its_accounts_and_groups` |
 | req-computing-core-host-4 | Image Host Type | Implemented | A host whose `tap.computing.host_type` is `oci-digest` has a `stable_id` of `sha256:` followed by 64 lower-case hex characters; any other shape (a tag, upper case, a short or long digest, an empty value) is refused. A host of any other type is not checked; the check reads the host type from the dimensions the host is written with. | `tests/test_host_and_os_accounts.py::TestImageHost` |
 
+A host's memberships in host groups are `MEMBER_OF_HOST_GROUP` references, declared in `host`'s `OUTBOUND_EDGES` beside the edge file and kept out of `CONTAINMENT_EDGES` ([Host Group Modeling](#host-group-modeling)).
+
 #### Not Yet Built
 
 These are from #8 and stay open there: `OWNS_HOST` (it was drawn from the retired `user`, so it would now come from `identity_core__human`, which is a cross-plugin question), `HOLDS_PRIVATE_KEY` (`host` -> `private_key`), and `KEY_PAIR`. Collectors must also avoid the node explosion #8 warns about: a hosted runner is one `host` per label set, not one per job.
+
+### Host Group Modeling
+----
+RID: `req-computing-core-host-group`
+
+Status: `Implemented`
+
+A `host_group` is a named set of hosts that some authority keeps together, such as an AWS Auto Scaling group or the hosts one AWS tag declares. A host joins a group by `MEMBER_OF_HOST_GROUP`. It lets a consumer address a set of hosts as one thing, for example a vulnerability-reporting profile that applies to a whole group.
+
+Ruled by George 2026-12-10, on the stackarmor_vdr critical path (tap-sessions handoffs `2026-12-10-stackarmor-vdr/RULING.md`), verbatim:
+
+- Q6b: "computing_core gains a generic host group node with a membership edge; aws_core maps to it."
+- Q12: "let's make it a configurable action in aws_core"
+- Q15: "Q15 recommendation 1, across accounts" (one configurable aws_core action fills every host group from AWS, each source declared in its config; a tag group is one group across all AWS accounts).
+
+#### Implementation
+
+| field | meaning |
+| --- | --- |
+| `tap.computing.host_group_type` (dimension) | Whose numbering `stable_id` comes from; see Host group types in use. Stamped on the envelope's dimensions, never the payload, and fixed once written. |
+| `stable_id` | The group's identifier, numbered by its group type. **Never the display name**, which two groups can share. Unbounded text, never truncated. |
+| `name` | The display name. Unbounded text. |
+
+`host` has no description field, so `host_group` has none either.
+
+**Identity.** `NATURAL_KEY = (dimension:tap.computing.host_group_type, stable_id)`, the same mechanism `host` uses with `tap.computing.host_type` (form 3, unified-systems-com/tap#1355). One group seen under two group types is two nodes; joining them would be a separate assertion.
+
+**Host group types in use.** `tap.computing.host_group_type` is a declared dimension, `usable_in_keys` and **open**: this table lists TAP's conventions, not a bound (open lists with conventions, dimensional-reload Q4c). `key_dimensions.HOST_GROUP_TYPES` spells each once, so every writer spells it the same. Other group types are documented here as they are ruled, in the change that first uses them.
+
+| group type | who issues `stable_id` | `stable_id` | `name` |
+| --- | --- | --- | --- |
+| `aws-autoscaling-group` | AWS, one per Auto Scaling group | the group's ARN, `arn:<partition>:autoscaling:<region>:<account>:autoScalingGroup:<uuid>:autoScalingGroupName/<name>`, checked on write | the group's own name |
+| `aws-tag` | the tag, one group per `Key=Value` across **every** AWS account (the id never names an account) | `<Key>=<Value>`, with `%` written `%25` and `=` written `%3D` in the **key only** (`%` first), the value as written; checked on write. A tag key may itself contain `=`, so once the key is encoded the first literal `=` is the separator and the id is unambiguous: tag `team=a` / `web` is `team%3Da=web`, and `a=b` / `c` and `a` / `b=c` stay two ids. `key_dimensions.aws_tag_group_stable_id(key, value)` builds it | `<Key>=<Value>` as written, unencoded (`team=a=web`) |
+
+aws_core fills both, from one configurable action whose config declares each source; nothing is mapped unless it is declared. computing_core only documents the conventions and writes no groups itself.
+
+**Lengths.** No vendor length is assumed (owner ruling on vendor lengths). `stable_id` and `name` are unbounded text columns, never cut: AWS documents an Auto Scaling group ARN of up to 1600 characters, a tag key of up to 128 and a tag value of up to 256, so an encoded `aws-tag` id can exceed 385 characters once a key's `=` or `%` is encoded. The natural-key machinery needs no bound (core's spine natural key is text, and `program` already keys on text columns). Only the display projection the grid copies to `Entity.name` (255) is clamped, through core's `clamp_to_fields` (`req-grid-node-display`); identity reads `stable_id`, which is kept whole.
+
+**Membership.**
+
+| edge | sentence | kind |
+| --- | --- | --- |
+| `MEMBER_OF_HOST_GROUP__computing_core` | `<host> MEMBER_OF_HOST_GROUP <host_group>` | reference, no properties (a closed, empty property schema), no identity discriminators |
+
+The direction (member -> group) matches `MEMBER_OF_GROUP` (`os_user` -> `os_group`). A host may be in several groups, and a group holds many hosts. It is not containment: retiring a group ends its memberships and leaves its hosts, and retiring a host leaves its groups. The endpoint rules are declared on both models (`OUTBOUND_EDGES` on `host`, `INBOUND_EDGES` on `host_group`) as well as in the edge file.
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-computing-core-host-group-1 | One Host Group Type, Keyed Like Host | Implemented | `computing_core__host_group` exists with `tap.computing: host`. Its natural key is `(dimension:tap.computing.host_group_type, stable_id)`; both are required on create, and the same group type and `stable_id` resolve to one node, across a rename of `name`. The same `stable_id` under another group type is another node. | Ruled by George 2026-12-10 (Q6b). `tests/test_host_group.py::TestHostGroupIdentity` |
+| req-computing-core-host-group-2 | The Group Type Is Open | Implemented | The seed declares `tap.computing.host_group_type` with a fixed id, `usable_in_keys` and with no `values`. Its description documents exactly the ruled conventions (`aws-autoscaling-group`, `aws-tag`), and a group type nobody has documented yet is accepted and its `stable_id` is not checked. | Ruled by George 2026-12-10 (Q6b, Q12, Q15). `tests/test_host_group.py::TestTheGroupTypeIsOpen`, `tests/test_dimension_seed.py::TestIdentityDimensions` |
+| req-computing-core-host-group-3 | The Documented Conventions' Shapes | Implemented | An `aws-autoscaling-group` group's `stable_id` is an Auto Scaling group ARN; a bare group name, another service's ARN, a short account, a non-uuid or a missing name is refused. An `aws-tag` group's `stable_id` is `aws_tag_group_stable_id(key, value)`: a non-empty key with no literal `=` and `%` only as `%25`/`%3D`, then `=`, then the value as written. Both are stored whole: a 1600-character ARN and an id built from a 128-character key and a 256-character value, both holding `=`, round-trip unchanged. | `tests/test_host_group.py::TestAutoScalingGroupArn`, `::TestAwsTagStableId`, `::TestAwsTagGroup` |
+| req-computing-core-host-group-4 | Membership Is A Reference | Implemented | `MEMBER_OF_HOST_GROUP` connects only `host` -> `host_group`, carries no properties (any property is refused), and declares no identity discriminators. A host may be in several groups. Retiring a group ends its memberships and leaves its hosts; retiring a host leaves its groups. | Ruled by George 2026-12-10 (Q6b). `tests/test_host_group.py::TestMembership` |
 
 ### Container Image Facts
 ----

@@ -230,7 +230,8 @@ class TestMembership:
         assert declared["sources"] == [HOST]
         assert declared["targets"] == [GROUP]
         assert declared["identity"] == {"discriminators": []}
-        assert "property_schema" not in declared
+        # Closed and empty, so a property is refused rather than silently stored.
+        assert declared["property_schema"] == {"type": "object", "additionalProperties": False, "properties": {}}
 
     def test_a_host_is_a_member_of_a_group(self):
         host, group = _host("i-0abc"), _create(GROUP, ASG)
