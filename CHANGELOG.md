@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.3](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.2...v0.13.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* key aws-autoscaling-group host groups by account:region:name ([f4ddb8e](https://github.com/unified-systems-com/computing-core-tap/commit/f4ddb8e38cad358dd47336e9cc460e3be31baf4b))
+* key aws-autoscaling-group host groups by account:region:name ([34f7eb9](https://github.com/unified-systems-com/computing-core-tap/commit/34f7eb9094a5a2cd93d0dce5a48e8563e0630dd5))
+
 ## [0.13.2](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.1...v0.13.2) (2026-12-10)
 
 
