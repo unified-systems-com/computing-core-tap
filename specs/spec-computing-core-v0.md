@@ -913,7 +913,7 @@ A `package_stream` is one binary package name as one distribution release ships 
 | `repository` | The repository the stream ships from, by the name the source gives, the distribution's main repository included. Required and never empty: a source that does not name the main repository has it named by the writer, as a stated convention in the writer's spec, so an empty value never stands for "the usual one". Identity. |
 | `name` | The binary package name, as `package.name` holds it. Identity. |
 
-The node holds the key and nothing else: no version, no `purl`, `cpe` or `architecture`, which are facts about one installed release. `distro` and `repository` are unbounded text (no vendor length is assumed); the key's btree index refuses a key over the index entry limit (about 2.7 KB), loudly. It carries `tap.computing: runtime`, as `package` and `source_package` do. Migration `0006_package_stream`, depending on `tap_grid 0001_baseline`.
+The node holds the key and nothing else: no version, no `purl`, `cpe` or `architecture`, which are facts about one installed release. `distro` and `repository` are unbounded text (no vendor length is assumed), so no btree index holds them: a btree entry is capped near 2.7 KB and a long value would fail in the database instead of storing. The natural-key search index is a hash index on `name` (bounded at 255, as `package.name` is), declared under core's own index name so core does not generate its composite btree, the same way `host_group` does. It carries `tap.computing: runtime`, as `package` and `source_package` do. Migration `0006_package_stream`, depending on `tap_grid 0001_baseline`.
 
 #### Acceptance Criteria
 
@@ -924,6 +924,7 @@ The node holds the key and nothing else: no version, no `purl`, `cpe` or `archit
 | req-computing-core-package-stream-3 | Ecosystem Is A Purl Type | Implemented | `ecosystem` is a lower-case purl type; an upper-case or empty value is refused. | `::TestPackageStream::test_ecosystem_is_a_purl_type` |
 | req-computing-core-package-stream-4 | Key Only, No Version, Runtime Dimension | Implemented | The node has no `version`, `purl`, `cpe` or `architecture` column, carries `tap.computing: runtime`, and displays as `name (distro, repository)`. | `::TestPackageStream::test_it_holds_the_key_and_nothing_else`, `::test_create_and_display` |
 | req-computing-core-package-stream-5 | No Join Written Here | Implemented | computing_core declares no edge to or from `package_stream`; a statement's product edge reaches it through its own wildcard, and the package-to-stream join is the reader's. | `::TestPackageStream::test_declares_no_edges` |
+| req-computing-core-package-stream-6 | A Long Distro Or Repository Stores | Implemented | A `distro` or `repository` of several kilobytes of incompressible text is stored and found again by its key, because no btree index holds either column; the display name composed from them is clamped to the spine's 255-character name column, since it is a label and never identity. | `::TestPackageStream::test_a_long_distro_or_repository_is_stored_and_found_again`. Review round 1 on PR# 137 - computing-core-tap (Codex). |
 
 ### Library Modeling
 ----

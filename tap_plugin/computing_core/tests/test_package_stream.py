@@ -6,6 +6,8 @@ distributions and no repositories; the values below are examples, not convention
 via atc2 2026-12-10 (vuln_mosaic VM-6, Q23a).
 """
 
+import secrets
+
 import pytest
 import tap_plugin.computing_core.models as computing  # noqa: F401 — trigger model registration
 from tap_plugin.computing_core.tests.conftest import create_node, dimension_view
@@ -79,3 +81,15 @@ class TestPackageStream:
         assert not getattr(model, "OUTBOUND_EDGES", [])
         assert not getattr(model, "INBOUND_EDGES", [])
         assert not getattr(model, "CONTAINMENT_EDGES", ())
+
+    @pytest.mark.spec("req-computing-core-package-stream-6")
+    @pytest.mark.parametrize("field", ["distro", "repository"])
+    def test_a_long_distro_or_repository_is_stored_and_found_again(self, field):
+        """No btree holds these columns: an incompressible value past the ~2.7 KB entry cap still stores."""
+        long_value = secrets.token_hex(4096)  # 8192 random hex characters: no compression brings it under the cap
+        payload = {**EXAMPLE, field: long_value}
+        node = _create(payload)
+        assert get_model_class(STREAM).find_existing(**payload).pk == node.pk
+        node.entity.refresh_from_db()
+        assert len(node.entity.name) <= 255  # the label is clamped; the key keeps the whole value
+        assert getattr(node, field) == long_value

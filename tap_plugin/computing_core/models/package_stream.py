@@ -2,11 +2,12 @@
 
 from typing import Any, ClassVar
 
+from django.contrib.postgres.indexes import HashIndex
 from django.db import models
 from tap_plugin.computing_core.models.package import PURL_TYPE_PATTERN
 
 from tap_grid.event_time import NO_EVENT_TIME
-from tap_grid.models import BaseModel
+from tap_grid.models import BaseModel, Entity, clamp_to_fields
 
 
 class PackageStream(BaseModel):
@@ -73,7 +74,6 @@ class PackageStream(BaseModel):
     distro = models.TextField(
         blank=True,
         default="",
-        db_index=True,
         help_text="The distribution release the stream ships on, in the source's own spelling.",
     )
     repository = models.TextField(
@@ -81,15 +81,21 @@ class PackageStream(BaseModel):
         default="",
         help_text="The repository the stream ships from, by the name the source gives, the main one included.",
     )
-    name = models.CharField(
-        max_length=255, blank=True, default="", db_index=True, help_text="Binary package name, as for package."
-    )
+    name = models.CharField(max_length=255, blank=True, default="", help_text="Binary package name, as for package.")
 
     class Meta(BaseModel.Meta):
         db_table = "computing_core__package_stream"
+        # The natural-key search index, declared under core's own name so core does not generate its
+        # default composite btree (tap_grid.models._install_natural_key_index skips a declared one).
+        # distro and repository are unbounded text, and a btree entry is capped near 2704 bytes, so a
+        # long value would fail in the database instead of storing. A hash index on the bounded name
+        # serves the key search's equality lookup; the other three columns filter the few rows it finds.
+        indexes = [HashIndex(fields=["name"], name="nk_computing_core__pac_15b309f")]
 
     def get_name(self) -> str:
-        return f"{self.name} ({self.distro}, {self.repository})"
+        # A display label, never identity: clamped to the spine's name column, because distro and
+        # repository are unbounded and the label is composed from them (req-computing-core-package-stream-6).
+        return clamp_to_fields(f"{self.name} ({self.distro}, {self.repository})", (Entity, "name"))
 
     def __str__(self) -> str:
         return self.get_name()
