@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.14.0...v0.14.1) (2026-12-11)
+
+
+### Features
+
+* package_stream node, the subject of a vendor's per-package statement ([9aff5d0](https://github.com/unified-systems-com/computing-core-tap/commit/9aff5d06e2e625644c850feb53adb94a869f7a5b))
+* package_stream node, the subject of a vendor's per-package statement ([d213d2c](https://github.com/unified-systems-com/computing-core-tap/commit/d213d2caa7ab0065e6403c1d3370a665800c38b8))
+
+
+### Bug Fixes
+
+* keep unbounded stream key columns out of every btree index ([5bdfa10](https://github.com/unified-systems-com/computing-core-tap/commit/5bdfa10757e52dc35277c5e7fb06d6555252417e))
+
 ## [0.14.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.3...v0.14.0) (2026-12-11)
 
 
