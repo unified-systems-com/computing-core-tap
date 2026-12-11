@@ -230,7 +230,7 @@ class TestDockerHubTagsJoin:
         assert not create_node(TAG, {"registry": "", "repository": "n" * 250, "tag": "1"}).success
 
     def test_two_writers_spellings_import_as_one_tag(self):
-        # ECS writes the reference as the task definition spelled it; Anchore writes Docker's expanded form.
+        # A container platform writes the reference as its task definition spelled it; Anchore writes the expanded form.
         for registry, repository in [("", "nginx"), ("docker.io", "library/nginx"), ("index.docker.io", "nginx")]:
             result = grift_import(_tag_batch(registry, repository, name=f"{repository}:1.25"))
             assert result.success, [e.message for e in result.errors[:5]]

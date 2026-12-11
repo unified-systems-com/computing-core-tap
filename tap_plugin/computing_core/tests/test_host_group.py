@@ -147,14 +147,17 @@ class TestIdentifiersStoredWhole:
         assert 0 < len(node.entity.name) <= Entity._meta.get_field("name").max_length < len(name)
 
 
+def _migration_0005():
+    """The 0005 migration class; its module name starts with a digit, so it is imported by name."""
+    return import_module("tap_plugin.computing_core.migrations.0005_host_group_generic_help").Migration
+
+
 @pytest.mark.spec("req-computing-core-host-group-8")
 class TestGenericHelpText:
     """Migration 0005 moves only the help text, to wording that names no group type (Q25)."""
 
-    MIGRATION = "tap_plugin.computing_core.migrations.0005_host_group_generic_help"
-
     def test_the_migration_changes_only_the_help_text_and_depends_only_on_0004(self):
-        migration = import_module(self.MIGRATION).Migration
+        migration = _migration_0005()
         assert migration.dependencies == [("computing_core", "0004_host_group_stable_id_help")]
         assert all(isinstance(op, migrations.AlterField) for op in migration.operations)
         assert {(op.model_name, op.name) for op in migration.operations} == {
@@ -166,7 +169,7 @@ class TestGenericHelpText:
 
     def test_the_model_help_text_matches_the_migration_and_names_no_group_type(self):
         model = get_model_class(GROUP)
-        for op in import_module(self.MIGRATION).Migration.operations:
+        for op in _migration_0005().operations:
             assert model._meta.get_field(op.name).help_text == op.field.help_text
             assert "group type's own authority" in op.field.help_text
 
