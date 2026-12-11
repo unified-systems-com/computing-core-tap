@@ -145,6 +145,17 @@ class TestRoundTrip:
         assert len(again.edges_of("DERIVES_FROM_SOURCE_PACKAGE__computing_core")) == 102
         assert "syft:metadata:originPackage" not in built.decode()
 
+    def test_rpm_source_packages_survive_through_the_source_rpm_upstream_qualifier(self):
+        """The whole purl is emitted, so an rpm's ``upstream=<name>-<version>-<release>.src.rpm`` comes back."""
+        rpm_corpus = CORPUS.parent / "almalinux-9-openssh.cdx.json"
+        first = parse_cyclonedx(rpm_corpus.read_bytes(), host_id=HOST, verification=VERIFIED)
+        again = parse_cyclonedx(build_cyclonedx(**_inputs(first)), host_id=HOST, verification=VERIFIED)
+        source = "computing_core__source_package"
+        derives = "DERIVES_FROM_SOURCE_PACKAGE__computing_core"
+        assert again.nodes_of(source) == first.nodes_of(source)
+        assert again.edges_of(derives) == first.edges_of(derives)
+        assert len(again.edges_of(derives)) == 164
+
     def test_a_package_with_no_purl_comes_back_as_the_same_package_with_its_own_origin(self):
         """The minimal purl is added, and with no `upstream=` the source package is the package's own name."""
         row = {"ecosystem": "apk", "name": "libssl3", "version": "3", "architecture": "", "cpe_candidates": []}

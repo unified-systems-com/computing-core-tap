@@ -274,6 +274,108 @@ class TestSourcePackagesAreDrawn:
         assert [n.properties["name"] for n in batch.nodes_of(SOURCE)] == ["openssl"]
 
 
+RPM_CORPUS = Path(__file__).resolve().parent / "corpus" / "almalinux-9-openssh.cdx.json"
+DERIVES = "DERIVES_FROM_SOURCE_PACKAGE__computing_core"
+
+
+@pytest.fixture(scope="module")
+def rpm_batch() -> SbomBatch:
+    return parse_cyclonedx(RPM_CORPUS.read_bytes(), host_id=HOST, verification=VERIFIED)
+
+
+def _rpm(name: str, version: str, upstream: str | None = None, source_rpm: str | None = None) -> dict:
+    purl = f"pkg:rpm/almalinux/{name}@{version}?arch=x86_64&distro=almalinux-9.9"
+    if upstream is not None:
+        purl += f"&upstream={upstream}"
+    properties = [{"name": "syft:metadata:sourceRpm", "value": source_rpm}] if source_rpm is not None else []
+    return _lib(name, version, purl=purl, properties=properties)
+
+
+class TestRpmSourcePackagesAreDrawn:
+    """req-computing-core-sbom-parse-12 (computing-core-tap#139).
+
+    The corpus is a real Syft 1.18.1 CycloneDX 1.6 document of almalinux:9
+    (sha256:02df05719ef2...) with openssh-clients and openssh-server installed, unmodified:
+    165 rpm components, 164 of which state their source RPM (gpg-pubkey does not).
+    """
+
+    def _source_of(self, batch: SbomBatch, package_name: str) -> tuple[str, str] | None:
+        sources = {n.ref: n.properties for n in batch.nodes_of(SOURCE)}
+        (ref,) = [n.ref for n in batch.nodes_of(PACKAGE) if n.properties["name"] == package_name]
+        targets = [t for f, t in _ends(batch, DERIVES) if f == ref]
+        if not targets:
+            return None
+        (target,) = targets
+        return sources[target]["name"], sources[target]["version"]
+
+    def test_openssh_clients_and_server_derive_from_the_one_openssh_source_package(self, rpm_batch: SbomBatch):
+        expected = ("openssh", "9.9p1-17.el9_9.alma.1")
+        assert self._source_of(rpm_batch, "openssh-clients") == expected
+        assert self._source_of(rpm_batch, "openssh-server") == expected
+        assert self._source_of(rpm_batch, "openssh") == expected
+        openssh = [n for n in rpm_batch.nodes_of(SOURCE) if n.properties["name"] == "openssh"]
+        assert len(openssh) == 1
+        assert openssh[0].properties["ecosystem"] == "rpm"
+
+    def test_libcurl_minimal_derives_from_curl(self, rpm_batch: SbomBatch):
+        assert self._source_of(rpm_batch, "libcurl-minimal") == ("curl", "7.76.1-43.el9")
+        assert self._source_of(rpm_batch, "curl-minimal") == ("curl", "7.76.1-43.el9")
+
+    def test_the_source_version_is_the_file_names_version_release_without_the_epoch(self, rpm_batch: SbomBatch):
+        (gdbm_libs,) = [n for n in rpm_batch.nodes_of(PACKAGE) if n.properties["name"] == "gdbm-libs"]
+        assert gdbm_libs.properties["version"] == "1:1.23-1.el9"
+        assert self._source_of(rpm_batch, "gdbm-libs") == ("gdbm", "1.23-1.el9")
+
+    def test_every_rpm_that_states_a_source_draws_the_edge_and_gpg_pubkey_does_not(self, rpm_batch: SbomBatch):
+        rpm = {n.ref: n.properties["name"] for n in rpm_batch.nodes_of(PACKAGE) if n.properties["ecosystem"] == "rpm"}
+        drawn = {f for f, _ in _ends(rpm_batch, DERIVES)}
+        assert len(rpm) == 165
+        assert {rpm[r] for r in set(rpm) - drawn} == {"gpg-pubkey"}
+        assert drawn <= set(rpm)
+        assert len(rpm_batch.edges_of(DERIVES)) == 164
+        assert len(rpm_batch.nodes_of(SOURCE)) == 117
+        assert {n.properties["ecosystem"] for n in rpm_batch.nodes_of(SOURCE)} == {"rpm"}
+
+    def test_a_package_with_no_source_rpm_is_noted_not_refused(self, rpm_batch: SbomBatch):
+        (pubkey,) = [n for n in rpm_batch.nodes_of(PACKAGE) if n.properties["name"] == "gpg-pubkey"]
+        who = f"rpm/gpg-pubkey/{pubkey.properties['version']}"
+        assert f"{who}: no source RPM is stated; no source package is drawn" in rpm_batch.report.notes
+
+    def test_the_property_is_used_when_the_purl_states_no_upstream(self):
+        batch = parse_cyclonedx(
+            _doc([_rpm("openssh-clients", "9.9p1-17.el9", source_rpm="openssh-9.9p1-17.el9.src.rpm")]),
+            host_id=HOST,
+            verification=VERIFIED,
+        )
+        assert self._source_of(batch, "openssh-clients") == ("openssh", "9.9p1-17.el9")
+
+    @pytest.mark.parametrize("upstream", ["openssh", "openssh-9.9p1.src.rpm", "-1-1.src.rpm", "%zz"])
+    def test_an_upstream_that_is_not_a_source_rpm_file_name_falls_to_the_property(self, upstream: str):
+        component = _rpm(
+            "openssh-clients", "9.9p1-17.el9", upstream=upstream, source_rpm="openssh-9.9p1-17.el9.src.rpm"
+        )
+        batch = parse_cyclonedx(_doc([component]), host_id=HOST, verification=VERIFIED)
+        assert self._source_of(batch, "openssh-clients") == ("openssh", "9.9p1-17.el9")
+
+    def test_neither_parsing_draws_nothing_and_notes_both(self):
+        component = _rpm("openssh-clients", "9.9p1-17.el9", upstream="openssh", source_rpm="not-an-srpm")
+        batch = parse_cyclonedx(_doc([component]), host_id=HOST, verification=VERIFIED)
+        assert not batch.nodes_of(SOURCE)
+        assert not batch.edges_of(DERIVES)
+        notes = [n for n in batch.report.notes if n.startswith("rpm/openssh-clients/")]
+        assert len(notes) == 3
+
+    def test_a_nosrc_rpm_parses(self):
+        component = _rpm("kernel-firmware", "1-1.el9", upstream="kernel-firmware-1-1.el9.nosrc.rpm")
+        batch = parse_cyclonedx(_doc([component]), host_id=HOST, verification=VERIFIED)
+        assert self._source_of(batch, "kernel-firmware") == ("kernel-firmware", "1-1.el9")
+
+    def test_no_deb_or_pypi_package_draws_the_edge(self, rpm_batch: SbomBatch):
+        other = {n.ref for n in rpm_batch.nodes_of(PACKAGE) if n.properties["ecosystem"] not in {"rpm", "apk"}}
+        assert other
+        assert not other & {f for f, _ in _ends(rpm_batch, DERIVES)}
+
+
 class TestMatchingFieldsSurvive:
     """req-computing-core-sbom-parse-5 and req-computing-core-package-6."""
 

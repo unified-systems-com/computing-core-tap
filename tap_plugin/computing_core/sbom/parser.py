@@ -99,6 +99,10 @@ _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{
 #: A package or origin name as a package manager writes it. A decoded purl qualifier that is not
 #: one (``upstream=%zz``) must not become a source package's name.
 _PACKAGE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+#: A source RPM's file name, ``NAME-VERSION-RELEASE.src.rpm`` (or ``.nosrc.rpm``). VERSION and RELEASE
+#: hold no hyphen (rpm refuses one in either), so the last two hyphens split it; NAME may hold hyphens.
+#: The file name carries no epoch, so neither does the source package's version.
+_SOURCE_RPM = re.compile(r"^(?P<name>.+)-(?P<version>[^-]+-[^-]+)\.(?:no)?src\.rpm$")
 
 PACKAGE = "computing_core__package"
 LIBRARY = "computing_core__library"
@@ -330,6 +334,31 @@ def _fit(value: str, limit_name: str, who: str, notes: list[str]) -> str:
     return value
 
 
+def _source_rpm_key(
+    stated: tuple[tuple[str, str], ...], who: str, notes: list[str]
+) -> tuple[str, str, str] | None:
+    """The ``(rpm, name, version-release)`` of the first stated source RPM file name that parses, else None.
+
+    ``stated`` is ``(where, value)`` in the order to try. A value that is not a source RPM file name, or
+    whose name or version does not fit, is noted and the next is tried. When none is stated or none
+    parses, the package draws no source package and the note says so (issue computing-core-tap#139).
+    """
+    for where, value in stated:
+        if not value:
+            continue
+        match = _SOURCE_RPM.fullmatch(value)
+        if (
+            match
+            and _PACKAGE_NAME.fullmatch(match["name"])
+            and len(match["name"]) <= LIMITS["name"]
+            and len(match["version"]) <= LIMITS["version"]
+        ):
+            return ("rpm", match["name"], match["version"])
+        notes.append(f"{who}: {where} {_clip(value)} is not a source RPM file name; the next source is used")
+    notes.append(f"{who}: no source RPM is stated; no source package is drawn")
+    return None
+
+
 def _label(entity_type: str, key: Mapping[str, object]) -> str:
     """A batch-local label for a node: the grid's own identity string over its natural key."""
     label = identity_lock_key(entity_type, key)
@@ -521,7 +550,7 @@ def parse_cyclonedx(
             purl_conflicts.append(f"{'/'.join(key)}: kept {purls[0]!r}, dropped {purls[1:]!r}")
         return ordered[0]
 
-    # packages, and the source package each apk package is built from
+    # packages, and the source package each apk or rpm package is built from
     package_labels: dict[tuple[str, str, str], str] = {}
     source_labels: dict[tuple[str, str, str], str] = {}
     for key in sorted(packages):
@@ -559,6 +588,7 @@ def parse_cyclonedx(
                 "source_document": "sbom",
             },
         )
+        source_key: tuple[str, str, str] | None = None
         if ecosystem == "apk":
             origin = name
             for where, stated in (
@@ -572,15 +602,25 @@ def parse_cyclonedx(
                     break
                 notes.append(f"{who}: {where} {_clip(stated)} is not a package name; the next source is used")
             source_key = (ecosystem, origin, version)
+        elif ecosystem == "rpm":
+            source_key = _source_rpm_key(
+                (
+                    ("purl upstream qualifier", _text(qualifiers.get("upstream"))),
+                    ("syft:metadata:sourceRpm", _text(props.get("syft:metadata:sourceRpm"))),
+                ),
+                who,
+                notes,
+            )
+        if source_key is not None:
             if source_key not in source_labels:
-                source_labels[source_key] = _label(
-                    SOURCE_PACKAGE, {"ecosystem": ecosystem, "name": origin, "version": version}
-                )
+                source_ecosystem, source_name, source_version = source_key
+                source_properties = {"ecosystem": source_ecosystem, "name": source_name, "version": source_version}
+                source_labels[source_key] = _label(SOURCE_PACKAGE, source_properties)
                 nodes[source_labels[source_key]] = NodeRow(
                     ref=source_labels[source_key],
                     entity_type=SOURCE_PACKAGE,
-                    name=origin,
-                    properties={"ecosystem": ecosystem, "name": origin, "version": version},
+                    name=source_name,
+                    properties=dict(source_properties),
                 )
             edge_ref = _edge_ref(DERIVES_FROM_SOURCE_PACKAGE, label, source_labels[source_key])
             edges[edge_ref] = EdgeRow(
