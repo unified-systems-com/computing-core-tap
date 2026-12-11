@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.14.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.3...v0.14.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* AWS_EC2, AWS_AUTOSCALING_GROUP, AWS_TAG, HOST_GROUP_TYPES, aws_tag_group_stable_id, AWS_ACCOUNT_ID_PATTERN, AWS_REGION_CODE_PATTERN, aws_autoscaling_group_stable_id, split_aws_autoscaling_group_stable_id and models.host_group.STABLE_ID_PATTERNS are removed, and computing_core no longer checks any host group's stable_id shape.
+
+### Features
+
+* computing_core names nothing AWS; remove the AWS host and group types ([796a5de](https://github.com/unified-systems-com/computing-core-tap/commit/796a5deac1f471a653e5ec61f78f0e54e64429f0))
+
+
+### Bug Fixes
+
+* drop the last AWS service names; import migration 0005 by literal name ([191b9b7](https://github.com/unified-systems-com/computing-core-tap/commit/191b9b760e6ce516f03f8ebc01e8a96049fff6f9))
+
 ## [0.13.3](https://github.com/unified-systems-com/computing-core-tap/compare/v0.13.2...v0.13.3) (2026-12-11)
 
 
