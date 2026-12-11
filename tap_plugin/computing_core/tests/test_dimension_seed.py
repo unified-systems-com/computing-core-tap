@@ -24,7 +24,7 @@ EXPECTED = {
     "tap.computing.host": "01a1d108-d78a-71af-ac0d-44131c0156fc",
     "tap.computing.kubernetes_cluster": "01a1d123-20bd-74a1-b989-38bc18f4ad43",
     "tap.computing.kubernetes_namespace": "01a1d123-20bd-74a1-b989-38bd1ffcd823",
-    # aws_core's former tap.cloud node: computing_core owns the cloud dimension and keeps its id (Q56).
+    # A cloud plugin's earlier cloud dimension node: computing_core owns the cloud dimension and keeps its id (Q56).
     "tap.computing.cloud": "019dd143-3e8f-73e4-b0fa-e62ac923065d",
     # The kind of credential a thing is (George 2026-11-23, aws-build Q146; computing-core#97).
     "tap.computing.credential": "01a208da-cf75-76a8-af79-420c154a440f",
@@ -187,15 +187,16 @@ class TestIdentityDimensions:
 
     def test_the_type_dimensions_are_open_and_document_their_conventions(self) -> None:
         """Open lists with TAP conventions, never closed ones (George 2026-11-24, dimensional-reload Q4c)."""
-        from tap_plugin.computing_core.key_dimensions import HOST_GROUP_TYPES, HOST_TYPES, KUBERNETES_CLUSTER_TYPES
+        from tap_plugin.computing_core.key_dimensions import HOST_TYPES, KUBERNETES_CLUSTER_TYPES
 
         seeded = {node["node"]["name"]: node["node"] for node in _nodes()}
         for name, conventions in (
             ("tap.computing.host_type", HOST_TYPES),
             ("tap.computing.kubernetes_cluster_type", KUBERNETES_CLUSTER_TYPES),
-            ("tap.computing.host_group_type", HOST_GROUP_TYPES),
         ):
             assert seeded[name].get("values") is None, f"{name} must stay open"
             for value in conventions:
                 assert value in seeded[name]["description"], (name, value)
         assert "realm" not in json.dumps(_seed())
+        # The group type is open with no conventions here: the plugin that writes a group type documents it (Q25).
+        assert seeded["tap.computing.host_group_type"].get("values") is None

@@ -19,7 +19,7 @@ class OsUser(BaseModel):
     resolves is not an ``os_user``: it is defined by the directory, not by the host.
 
     Identity is ``(tap.computing.host, local_id)``. The first is the host-scope dimension, valued
-    by the host's own spine natural key (``aws-ec2|i-0abc…``) and stamped on the envelope; a key
+    by the host's own spine natural key (``machine-id|4c4c4544…``) and stamped on the envelope; a key
     may name it because it is declared ``usable_in_keys`` (unified-systems-com/tap#1355), and it
     is fixed on the row once written. ``local_id`` is the identifier the host's account database
     itself uses to tell accounts apart and does not re-issue:
