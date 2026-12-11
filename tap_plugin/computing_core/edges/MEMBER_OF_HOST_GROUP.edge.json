@@ -1,7 +1,7 @@
 {
   "slug": "MEMBER_OF_HOST_GROUP__computing_core",
   "name": "Member Of Host Group",
-  "description": "This host is a member of this host group (an AWS Auto Scaling group, for example). A reference, not containment: a host may be in several groups, and ending a group ends only its memberships, never its hosts. Points from member to group, as MEMBER_OF_GROUP does. Carries no properties. Ruled by George 2026-12-10 (stackarmor_vdr critical path, Q6b).",
+  "description": "This host is a member of this host group (a provider's scaling group, for example). A reference, not containment: a host may be in several groups, and ending a group ends only its memberships, never its hosts. Points from member to group, as MEMBER_OF_GROUP does. Carries no properties. Ruled by George 2026-12-10 (stackarmor_vdr critical path, Q6b).",
   "sources": [
     "computing_core__host"
   ],

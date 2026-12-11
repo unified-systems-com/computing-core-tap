@@ -2,7 +2,7 @@
 
 Docker lets a reference leave out parts that Docker Hub supplies: ``nginx:1.25`` is
 ``docker.io/library/nginx:1.25``, and ``myorg/app:2`` is ``docker.io/myorg/app:2``. Writers do not all
-spell a tag the same way. ECS reports what the task definition wrote, and Anchore reports the expanded
+spell a tag the same way. A container platform reports what its task definition wrote, and Anchore reports the expanded
 form. If each kept its own spelling, one tag would be two nodes, and an image would never meet the tag
 a scanner wrote for it. So computing_core keys a tag by the reference Docker would pull, and each writer
 sends the parts as written.

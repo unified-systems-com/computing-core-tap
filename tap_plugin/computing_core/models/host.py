@@ -43,11 +43,11 @@ class Host(BaseModel):
     it is the OS-bearing environment the spec's scope already names, not the hardware below it.
 
     Identity is ``(tap.computing.host_type, stable_id)``: the host type, an open dimension naming
-    whose numbering the identifier comes from, and that identifier. An EC2 instance is
-    ``("aws-ec2", "i-0abc…")``, a GitHub-hosted runner pool ``("github-runner", "<label set>")``, a
-    Linux machine ``("machine-id", "<the contents of /etc/machine-id>")``, an operator's assertion
-    ``("assert", "<slug>")``. The host type is stamped on the envelope's dimensions, never the payload,
-    and is fixed once written (unified-systems-com/tap#1355). Not the hostname, which an operator
+    whose numbering the identifier comes from, and that identifier. A GitHub-hosted runner pool is
+    ``("github-runner", "<label set>")``, a Linux machine ``("machine-id", "<the contents of
+    /etc/machine-id>")``, an operator's assertion ``("assert", "<slug>")``; a cloud provider's
+    instance is keyed by the host type its own plugin names and documents. The host type is
+    stamped on the envelope's dimensions, never the payload, and is fixed once written (unified-systems-com/tap#1355). Not the hostname, which an operator
     changes and which two machines can share. Two host types that see one machine mint two hosts;
     joining them is a separate assertion, never an inference.
 

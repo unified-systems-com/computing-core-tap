@@ -40,12 +40,12 @@ class TestHost:
         assert dimension_view(node.entity).get("tap.computing") == "host"
 
     def test_name_falls_back_to_stable_id(self):
-        node = _create("computing_core__host", {"host_type": "aws-ec2", "stable_id": "i-0abc"})
+        node = _create("computing_core__host", {"host_type": "assert", "stable_id": "slug-0abc"})
         node.entity.refresh_from_db()
-        assert node.entity.name == "i-0abc"
+        assert node.entity.name == "slug-0abc"
 
     def test_kind_and_ephemeral_default_to_unobserved(self):
-        node = _create("computing_core__host", {"host_type": "aws-ec2", "stable_id": "i-0abc"})
+        node = _create("computing_core__host", {"host_type": "assert", "stable_id": "slug-0abc"})
         assert node.kind is None
         assert node.ephemeral is None
 
@@ -64,7 +64,7 @@ class TestHost:
         node.save()
         model = get_model_class("computing_core__host")
         assert model.find_existing(**{HOST_TYPE_ENTRY: HOST["host_type"], "stable_id": HOST["stable_id"]}).pk == node.pk
-        assert model.find_existing(**{HOST_TYPE_ENTRY: "aws-ec2", "stable_id": HOST["stable_id"]}) is None
+        assert model.find_existing(**{HOST_TYPE_ENTRY: "assert", "stable_id": HOST["stable_id"]}) is None
 
 
 DIGEST = "sha256:" + "ab12" * 16
@@ -132,7 +132,7 @@ class TestOsUser:
     def test_same_name_on_two_hosts_is_two_accounts(self):
         a = _create("computing_core__os_user", {**ON_HOST, "local_id": "root"})
         b = _create(
-            "computing_core__os_user", {"host": host_key("aws-ec2", "i-0abc"), "local_id": "root"}
+            "computing_core__os_user", {"host": host_key("assert", "slug-0abc"), "local_id": "root"}
         )
         assert a.pk != b.pk
 

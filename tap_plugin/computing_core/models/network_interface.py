@@ -13,13 +13,13 @@ class NetworkInterface(BaseModel):
     """An operating-system-level network interface: ``eth0``, ``ens5``, ``Ethernet 2``.
 
     Identity is ``(tap.computing.host, interface_name)`` (req-computing-core-interface-2). The first is the
-    host-scope dimension, valued by the host's spine natural key (``aws-ec2|i-0abc…``) and stamped on the
+    host-scope dimension, valued by the host's spine natural key (``machine-id|4c4c4544…``) and stamped on the
     envelope, as ``os_user`` and ``loopback_address`` do. ``interface_name`` is the name the host's own
     operating system gives the interface, which is stable for the life of that interface on that host.
 
-    The MAC is not the key. A source can see an interface without its hardware address (Qualys returns the
-    EC2 metadata MAC empty), a virtual interface may have none, and a randomised MAC changes. ``mac_address``
-    stays a property, null when unobserved (req-computing-core-interface-1).
+    The MAC is not the key. A source can see an interface without its hardware address (a scanner can
+    report a cloud instance's MAC empty), a virtual interface may have none, and a randomised MAC
+    changes. ``mac_address`` stays a property, null when unobserved (req-computing-core-interface-1).
 
     Spec: specs/spec-computing-core-v0.md (req-computing-core-interface).
     """

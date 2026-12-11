@@ -19,7 +19,7 @@ class ImageTag(BaseModel):
 
     Identity is ``(registry, repository, tag)``. The registry and repository are stored in Docker's
     canonical form (:func:`~tap_plugin.computing_core.image_reference.canonical_repository`): ``nginx``
-    with no registry is ``docker.io`` ``library/nginx``. So ECS's ``nginx:1.25`` and a scanner's
+    with no registry is ``docker.io`` ``library/nginx``. So a platform's ``nginx:1.25`` and a scanner's
     ``docker.io/library/nginx:1.25`` are one tag (req-computing-core-image-tag-6). A writer sends the
     parts as written, with ``registry`` ``""`` when the reference named no host. The rule is this
     type's :meth:`normalize_natural_key`, which core applies to the lookup and to the row before it is

@@ -207,8 +207,8 @@ class TestKey:
 class TestReference:
     @pytest.mark.spec("req-computing-core-program-identity-2")
     def test_the_canonical_form(self):
-        ref = node_ref("aws_core__aws_ecs_container", {"container_arn": "arn:aws:ecs:us-east-1:1:container/c/t/é"})
-        assert ref == '{"key":{"container_arn":"arn:aws:ecs:us-east-1:1:container/c/t/é"},"type":"aws_core__aws_ecs_container"}'
+        ref = node_ref("example_cloud__container", {"container_id": "example:container/c/t/é"})
+        assert ref == '{"key":{"container_id":"example:container/c/t/é"},"type":"example_cloud__container"}'
         assert ref == json.dumps(json.loads(ref), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
     @pytest.mark.spec("req-computing-core-program-identity-2")
