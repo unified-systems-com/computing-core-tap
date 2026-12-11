@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.2](https://github.com/unified-systems-com/computing-core-tap/compare/v0.14.1...v0.14.2) (2026-12-11)
+
+
+### Features
+
+* SBOM parser draws rpm source packages from the source RPM ([8c3c2c8](https://github.com/unified-systems-com/computing-core-tap/commit/8c3c2c840dd5f998b778289e6fd1031cc696f788))
+* SBOM parser draws rpm source packages from the source RPM ([60433df](https://github.com/unified-systems-com/computing-core-tap/commit/60433dfbd4a5e485c8ec8a1173504fbafdc739a4))
+
 ## [0.14.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.14.0...v0.14.1) (2026-12-11)
 
 
