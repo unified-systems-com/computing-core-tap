@@ -42,6 +42,7 @@ Networking is an especially important part of this layer. v0 should model the st
 | req-computing-core-os-accounts | [OS Accounts And Groups](#os-accounts-and-groups) | Implemented | `os_user` / `os_group` live in one host's account database, keyed to it; `user` retired |
 | req-computing-core-package | [Package Modeling](#package-modeling) | Implemented | `package`: one release of an apk/deb/rpm/pypi/npm package, keyed `(ecosystem, name, version)` |
 | req-computing-core-source-package | [Source Package Modeling](#source-package-modeling) | Implemented | `source_package`: the source a binary package is built from (an apk origin), keyed `(ecosystem, name, version)`; every package draws `DERIVES_FROM_SOURCE_PACKAGE` to it |
+| req-computing-core-package-stream | [Package Stream Modeling](#package-stream-modeling) | Implemented | `package_stream`: one binary package name as a distribution release ships it from one repository, every version, keyed `(ecosystem, distro, repository, name)`; what a distribution vendor's per-package statement is about |
 | req-computing-core-library | [Library Modeling](#library-modeling) | Implemented | `library`: code built or vendored outside a package manager; whether it carries cryptography is an edge, not a column |
 | req-computing-core-operating-system | [Operating System Modeling](#operating-system-modeling) | Implemented | `operating_system`: keyed `(os_id, version_id, build_id)` so a rolling distro's placeholder VERSION_ID does not merge builds |
 | req-computing-core-crypto-provider | [Crypto Provider Modeling](#crypto-provider-modeling) | Implemented | `crypto_provider`: a cryptographic implementation found in an artifact and its FIPS-boundary disposition; no key material |
@@ -224,6 +225,7 @@ Definitions and intent:
 - **operating_system**: the OS environment associated with a virtual machine or container host; built, keyed by os-release `ID`, `VERSION_ID` and a build identifier ([Operating System Modeling](#operating-system-modeling))
 - **package**: one release of a package a package manager installs ([Package Modeling](#package-modeling))
 - **source_package**: the source a binary package is built from; an apk origin, a deb `Source:`, an rpm source RPM ([Source Package Modeling](#source-package-modeling))
+- **package_stream**: one binary package name as a distribution release ships it from one repository, across every version; the subject of a vendor's per-package statement ([Package Stream Modeling](#package-stream-modeling))
 - **library**: code an application imports or links that was built or vendored outside a package manager ([Library Modeling](#library-modeling))
 - **crypto_provider**: a cryptographic implementation found in an artifact, with its FIPS-boundary disposition ([Crypto Provider Modeling](#crypto-provider-modeling))
 - **program**: a running instance: the bundle of processes triggered by the execution of an executable on a host, keyed by what runs it ([Program Identity](#program-identity))
@@ -889,6 +891,39 @@ The node holds the key and nothing else. `purl`, `cpe`, `license` and `architect
 | req-computing-core-source-package-2 | Ecosystem Is A Purl Type | Implemented | `ecosystem` is a lower-case purl type; an upper-case or empty value is refused. | `::TestSourcePackage::test_ecosystem_is_a_purl_type` |
 | req-computing-core-source-package-3 | Key Only, Runtime Dimension | Implemented | The node has no `purl`, `cpe`, `license`, `architecture` or `source_document` column, and carries `tap.computing: runtime`. | `::TestSourcePackage::test_it_holds_the_key_and_nothing_else`, `::test_create_and_display` |
 | req-computing-core-source-package-4 | Many Packages, One Source; Self-Origin Still Drawn | Implemented | Several packages draw the edge to one source package, a package that is its own origin is still two nodes joined by the edge. | `::TestSourcePackage::test_a_package_and_its_source_package_are_two_nodes`, `::TestEdges::test_one_source_package_has_many_packages_and_a_self_origin_still_gets_the_edge` |
+
+### Package Stream Modeling
+----
+RID: `req-computing-core-package-stream`
+
+Status: `Implemented`
+
+A `package_stream` is one binary package name as one distribution release ships it from one repository, across every version it has shipped or will ship. Distribution vendors publish their verdict on a vulnerability per stream, not per release: "fixed in this package on this release", "this package on that release is not affected", "no fix planned". Such a statement has no version, because it covers the whole stream, so a `package` (one release, keyed with its version) cannot be its subject, and a statement that says "not affected" may concern a stream no host has installed. The first writer is vuln_mosaic's distribution-advisory source, whose VEX statements point at a stream through `SCOPED_TO_COMPLIANCE_VEX_PRODUCT` (George via atc2, Q23a, 2026-12-10).
+
+**The join is the reader's.** Nothing here links a host's installed `package` to its stream. A VDR plugin makes that join from the package's name and the host's distribution release, because deciding which stream a host is on is a judgement about the host, not a fact the stream's writer observed.
+
+**It is not a source package.** A `source_package` is what is built, at one version; a stream is what is shipped under one binary name, at every version. A distribution can ship two streams of the same software from different repositories (an alternative kernel line in an optional repository beside the main one), which is why the repository is part of the key.
+
+#### Implementation
+
+| field | meaning |
+| --- | --- |
+| `ecosystem` | The package-URL type of the manager that ships it: `apk`, `deb`, `rpm`. Lower-case, open, as for `package`. Identity. |
+| `distro` | The distribution release, in the source's own spelling. Open: computing_core names no distributions and holds no conventions for one; the writer's spec says how its source spells them. Identity. |
+| `repository` | The repository the stream ships from, by the name the source gives, the distribution's main repository included. Required and never empty: a source that does not name the main repository has it named by the writer, as a stated convention in the writer's spec, so an empty value never stands for "the usual one". Identity. |
+| `name` | The binary package name, as `package.name` holds it. Identity. |
+
+The node holds the key and nothing else: no version, no `purl`, `cpe` or `architecture`, which are facts about one installed release. `distro` and `repository` are unbounded text (no vendor length is assumed); the key's btree index refuses a key over the index entry limit (about 2.7 KB), loudly. It carries `tap.computing: runtime`, as `package` and `source_package` do. Migration `0006_package_stream`, depending on `tap_grid 0001_baseline`.
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-computing-core-package-stream-1 | Keyed By Ecosystem, Distro, Repository And Name | Implemented | `computing_core__package_stream` declares `NATURAL_KEY = (ecosystem, distro, repository, name)`. The same name in another repository, distro or ecosystem is another node. | `tests/test_package_stream.py::TestPackageStream::test_found_again_by_its_four_key_fields`, `::test_another_repository_is_another_stream` |
+| req-computing-core-package-stream-2 | Every Key Field Declared, None Empty | Implemented | Each of the four is required on create, and an empty `distro`, `repository` or `name` is refused, so the main repository is never an empty string. | `::TestPackageStream::test_key_fields_required`, `::test_an_empty_key_field_is_refused` |
+| req-computing-core-package-stream-3 | Ecosystem Is A Purl Type | Implemented | `ecosystem` is a lower-case purl type; an upper-case or empty value is refused. | `::TestPackageStream::test_ecosystem_is_a_purl_type` |
+| req-computing-core-package-stream-4 | Key Only, No Version, Runtime Dimension | Implemented | The node has no `version`, `purl`, `cpe` or `architecture` column, carries `tap.computing: runtime`, and displays as `name (distro, repository)`. | `::TestPackageStream::test_it_holds_the_key_and_nothing_else`, `::test_create_and_display` |
+| req-computing-core-package-stream-5 | No Join Written Here | Implemented | computing_core declares no edge to or from `package_stream`; a statement's product edge reaches it through its own wildcard, and the package-to-stream join is the reader's. | `::TestPackageStream::test_declares_no_edges` |
 
 ### Library Modeling
 ----

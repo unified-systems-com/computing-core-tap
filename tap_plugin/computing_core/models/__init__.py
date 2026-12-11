@@ -21,6 +21,7 @@ from tap_plugin.computing_core.models.operating_system import OperatingSystem
 from tap_plugin.computing_core.models.os_group import OsGroup
 from tap_plugin.computing_core.models.os_user import OsUser
 from tap_plugin.computing_core.models.package import Package
+from tap_plugin.computing_core.models.package_stream import PackageStream
 from tap_plugin.computing_core.models.port import Port
 from tap_plugin.computing_core.models.private_key import PrivateKey
 from tap_plugin.computing_core.models.program import Program
@@ -53,6 +54,7 @@ __all__ = [
     "OsGroup",
     "OsUser",
     "Package",
+    "PackageStream",
     "Port",
     "PrivateKey",
     "Program",
