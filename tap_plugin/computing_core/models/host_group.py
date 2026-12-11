@@ -7,26 +7,29 @@ from django.contrib.postgres.indexes import HashIndex
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from tap_plugin.computing_core.key_dimensions import AWS_AUTOSCALING_GROUP, AWS_TAG, HOST_GROUP_TYPE_ENTRY
+from tap_plugin.computing_core.key_dimensions import (
+    AWS_ACCOUNT_ID_PATTERN,
+    AWS_AUTOSCALING_GROUP,
+    AWS_REGION_CODE_PATTERN,
+    AWS_TAG,
+    HOST_GROUP_TYPE_ENTRY,
+)
 
 from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel, Entity, clamp_to_fields
 from tap_grid.natural_key import constituting_properties
 
 #: The shape of ``stable_id`` for a host group type that fixes one (``req-computing-core-host-group-3``). A
-#: type not listed here is not checked. An AWS Auto Scaling group's ARN, as AWS documents it:
-#: ``arn:<partition>:autoscaling:<region>:<account>:autoScalingGroup:<uuid>:autoScalingGroupName/<name>``.
-#: The group's own name may hold any character AWS allows (it bounds only the length), so the name part is
-#: any non-empty text, matched across line breaks; the uuid is hex in either case.
+#: type not listed here is not checked.
+#: An AWS Auto Scaling group's id is ``<account>:<region>:<name>`` (``key_dimensions.aws_autoscaling_group_stable_id``):
+#: the 12-digit account id, the region code (no ``:``), and the group's own name, which may hold any character AWS
+#: allows, ``:`` included, so it is any non-empty text, matched across line breaks. The ARN form of v0.13.2 is retired
+#: (George chose option b of atc2 Q20, 2026-12-10; aws-core-tap#347).
 #: An AWS tag group's id is ``<encoded Key>=<Value>`` (``key_dimensions.aws_tag_group_stable_id``): the key is
 #: non-empty and holds no literal ``=``, and a ``%`` in it only as ``%25`` or ``%3D``; the value is anything,
 #: empty included, since AWS allows an empty tag value.
 STABLE_ID_PATTERNS: dict[str, str] = {
-    AWS_AUTOSCALING_GROUP: (
-        r"(?s)arn:aws[a-z-]*:autoscaling:[a-z0-9-]+:[0-9]{12}:autoScalingGroup:"
-        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-        r":autoScalingGroupName/.+"
-    ),
+    AWS_AUTOSCALING_GROUP: rf"(?s){AWS_ACCOUNT_ID_PATTERN}:{AWS_REGION_CODE_PATTERN}:.+",
     AWS_TAG: r"(?s)(?:[^=%]|%25|%3D)+=.*",
 }
 
@@ -45,8 +48,11 @@ class HostGroup(BaseModel):
 
     Two conventions are documented:
 
-    - ``aws-autoscaling-group``: ``stable_id`` is the Auto Scaling group's ARN and ``name`` is the
-      group's own name.
+    - ``aws-autoscaling-group``: ``stable_id`` is ``<account>:<region>:<name>`` (the 12-digit account
+      id, the region code, the group's own name), and ``name`` is the group's own name. AWS makes a
+      group name unique within one account and region, so the group a collected Auto Scaling group
+      names and the group an instance's ``aws:autoscaling:groupName`` tag names are one group.
+      ``key_dimensions.aws_autoscaling_group_stable_id`` builds the id.
     - ``aws-tag``: a group one AWS tag declares, ONE group across every AWS account (the key never
       names an account). ``stable_id`` is ``<Key>=<Value>`` with ``%`` and ``=`` percent-encoded
       (``%25``, ``%3D``) in the key only, so the first literal ``=`` is the separator even when a key
@@ -59,7 +65,9 @@ class HostGroup(BaseModel):
     Ruled by George 2026-12-10 (stackarmor_vdr critical path, source RULING.md): he chose option b of
     atc2's Q6 ("computing_core gains a generic host group node with a membership edge; aws_core maps
     to it", atc2's option text); Q12, verbatim, "let's make it a configurable action in aws_core";
-    Q15, verbatim, "Q15 recommendation 1, across accounts".
+    Q15, verbatim, "Q15 recommendation 1, across accounts". The ``aws-autoscaling-group`` key: George
+    chose option b of atc2 Q20 ("re-key ASG groups by ``<account>:<region>:<name>`` so the tag and a
+    collected ASG are one group", atc2's option text), aws-core-tap#347.
 
     Spec: specs/spec-computing-core-v0.md (req-computing-core-host-group).
     """
@@ -99,14 +107,14 @@ class HostGroup(BaseModel):
     }
     CREATE_REQUIRED: ClassVar[list[str]] = ["stable_id"]
 
-    # Unbounded, never truncated (no assumed vendor lengths): AWS documents an Auto Scaling group ARN
-    # of up to 1600 characters (AutoScalingGroupARN, XmlStringMaxLen1600), and a tag key of up to 128
+    # Unbounded, never truncated (no assumed vendor lengths): AWS documents an Auto Scaling group name
+    # of up to 255 characters (AutoScalingGroupName, XmlStringMaxLen255), and a tag key of up to 128
     # and a value of up to 256, so an encoded aws-tag id runs past 385 once a key's `=` or `%` is
     # encoded. A group type not yet documented gets no assumed length either.
     stable_id = models.TextField(
         blank=True,
         default="",
-        help_text="The group's identifier, numbered by its group type (an Auto Scaling group's ARN; an encoded Key=Value for an AWS tag group). Never the display name.",
+        help_text="The group's identifier, numbered by its group type (account:region:name for an Auto Scaling group; an encoded Key=Value for an AWS tag group). Never the display name.",
     )
     # Unbounded too: an aws-tag group's name is its Key=Value as written, up to 128 + 1 + 256 characters.
     name = models.TextField(
@@ -117,8 +125,8 @@ class HostGroup(BaseModel):
         db_table = "computing_core__host_group"
         # The natural-key search index, declared here under core's own name so core does not generate
         # its default btree (tap_grid.models._install_natural_key_index skips a declared one). A btree
-        # entry is capped near 2704 bytes, which an unbounded stable_id can pass (a 1600-character ARN
-        # with multi-byte characters in the group name); a hash index has no such cap and serves the
+        # entry is capped near 2704 bytes, which an unbounded stable_id can pass (a long group name or
+        # tag in multi-byte characters); a hash index has no such cap and serves the
         # equality lookup the key search makes. Core indexes the spine's natural_key the same way.
         indexes = [HashIndex(fields=["stable_id"], name="nk_computing_core__host_group")]
 
