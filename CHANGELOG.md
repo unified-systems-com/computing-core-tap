@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.0...v0.16.1) (2026-12-13)
+
+
+### Features
+
+* declare INDEXES_PLATFORM_IMAGE, an image index listing a platform image ([c778168](https://github.com/unified-systems-com/computing-core-tap/commit/c778168935a7c3a3a417ace4b697774c3befac3c))
+* declare INDEXES_PLATFORM_IMAGE, an image index listing a platform image ([1396a68](https://github.com/unified-systems-com/computing-core-tap/commit/1396a68d2f6becf68eb4d2d629417f25f460edf4))
+
 ## [0.16.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.15.0...v0.16.0) (2026-12-13)
 
 
