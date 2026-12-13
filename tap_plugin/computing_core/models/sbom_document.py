@@ -270,6 +270,13 @@ class SbomDocument(BaseModel):
         if not isinstance(value, str) or not re.fullmatch(TIMESTAMP_PATTERN, value):
             raise ValidationError({"produced_at": ["produced_at must be an RFC 3339 date-time with a time zone."]})
 
+    @classmethod
+    def from_db(cls, db: Any, field_names: Any, values: Any, **kwargs: Any) -> SbomDocument:
+        """Load a row and remember its stored transport, so a change to ``plaintext`` is seen (source-auth-9)."""
+        instance = super().from_db(db, field_names, values, **kwargs)
+        instance._stored_transport = instance.__dict__.get("authenticated_transport")
+        return instance
+
     def validate(self) -> None:
         """``signer`` is non-empty only when ``verified`` is true (req-computing-core-sbom-document-3)."""
         if self.signer and self.verified is not True:
@@ -290,11 +297,11 @@ class SbomDocument(BaseModel):
             raise ValidationError({"authenticated_transport": ["a source-authenticated document states its transport: tls-verified or plaintext."]})
         if not self.authenticated_source and self.authenticated_transport:
             raise ValidationError({"authenticated_transport": ["authenticated_transport is set only with authenticated_source."]})
-        # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: a new row
-        # claiming a plaintext source is refused where the installation refuses plaintext sources. A row recorded
-        # while the installation allowed it is not made unwritable by a later change of posture
-        # (computing-core-tap#145 review, Codex).
-        if self.authenticated_transport == "plaintext" and self._state.adding:
+        # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: a row that comes
+        # to claim a plaintext source, by creation or by changing its transport, is refused where the installation
+        # refuses plaintext sources. A row already recorded as plaintext while the installation allowed it is not
+        # made unwritable by a later change of posture (computing-core-tap#145 review rounds 1 and 2, Codex).
+        if self.authenticated_transport == "plaintext" and (self._state.adding or getattr(self, "_stored_transport", None) != "plaintext"):
             from tap_plugin.computing_core.sbom.verification import PLAINTEXT_SOURCES_ENV, plaintext_sources_allowed
 
             if not plaintext_sources_allowed():

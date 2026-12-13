@@ -149,3 +149,29 @@ class TestTheRow:
         result = create_node(TYPE, row)
         assert not result.success and "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES" in str(result.errors)
         assert create_node(TYPE, {**row, "authenticated_transport": "tls-verified"}).success
+
+    @pytest.mark.spec("req-computing-core-sbom-source-auth-9")
+    def test_no_row_is_changed_to_plaintext_where_it_is_refused(self, setting):
+        """computing-core-tap#145 review round 2 (Codex, Grok): an update is a write path too."""
+        from tap_grid.services import patch_node
+
+        setting("refuse")
+        created = create_node(
+            TYPE,
+            {"content_digest": "d1" * 32, "authenticated_source": SOURCE, "authenticated_transport": "tls-verified"},
+        )
+        assert created.success
+        result = patch_node(created.entity_id, {"authenticated_transport": "plaintext"})
+        assert not result.success and "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES" in str(result.errors)
+
+    @pytest.mark.spec("req-computing-core-sbom-source-auth-9")
+    def test_a_row_recorded_as_plaintext_under_allow_stays_writable(self, setting):
+        from tap_grid.services import patch_node
+
+        setting("allow")
+        created = create_node(
+            TYPE, {"content_digest": "d2" * 32, "authenticated_source": SOURCE, "authenticated_transport": "plaintext"}
+        )
+        assert created.success
+        setting("refuse")
+        assert patch_node(created.entity_id, {"generator": "syft 1.18.1"}).success
