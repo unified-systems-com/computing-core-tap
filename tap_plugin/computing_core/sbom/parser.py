@@ -22,12 +22,13 @@ import json
 import re
 import uuid
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import unquote
 
+from tap_plugin.computing_core.package_identity import from_purl
 from tap_plugin.computing_core.sbom.batch import (
     EdgeRow,
     NodeRow,
@@ -381,19 +382,37 @@ class ComponentClass:
 
     kind: str
     """``package``, ``library`` or ``os``; empty when the component is skipped."""
-    key: tuple[str, str, str] = ("", "", "")
-    """The natural-key values: (ecosystem, name, version) for a package or library, (os_id, version_id, build_id)
-    for an operating system."""
+    key: tuple[str, ...] = ("", "", "")
+    """The natural-key values: (ecosystem, distro, name, version) for a package, (ecosystem, name, version) for a
+    library, (os_id, version_id, build_id) for an operating system."""
     skip: str = ""
     """Why the component becomes no node (the key of ``SbomReport.skipped_components``); empty when it does."""
 
 
-def classify_component(component: Mapping[str, Any], notes: list[str]) -> ComponentClass:
+def document_distro(components: Iterable[Mapping[str, Any]]) -> str:
+    """The one distribution a document states for the system it describes, lower-cased, or ``""``.
+
+    Read from its operating-system components (``syft:distro:id``, else the component name). None, or two
+    that disagree, states no one distribution. Used only for a distribution package whose purl has no
+    namespace (req-computing-core-package-10).
+    """
+    found: set[str] = set()
+    for component in components:
+        if _text(component.get("type")) == "operating-system":
+            props, _ = _properties(component, [], "")
+            stated = _text(props.get("syft:distro:id")) or _text(component.get("name"))
+            if stated:
+                found.add(stated.lower())
+    return next(iter(found)) if len(found) == 1 else ""
+
+
+def classify_component(component: Mapping[str, Any], notes: list[str], distro_fallback: str = "") -> ComponentClass:
     """The one rule that says which grid node a component is, shared by every reader of a document.
 
     ``parse_cyclonedx`` builds nodes from it and ``parse_cyclonedx_vulnerabilities`` names the node a
     vulnerability affects with it, so the two can never disagree about identity
-    (req-computing-core-sbom-vulns-4). Pure; ``notes`` collects values it had to ignore.
+    (req-computing-core-sbom-vulns-4). Pure; ``notes`` collects values it had to ignore. ``distro_fallback``
+    is :func:`document_distro` of the same document, so both readers key a package alike.
     """
     name, version = _text(component.get("name")), _text(component.get("version"))
     purl = _text(component.get("purl"))
@@ -422,7 +441,13 @@ def classify_component(component: Mapping[str, Any], notes: list[str]) -> Compon
             )
         return ComponentClass("os", key)
     if purl_type in PACKAGE_PURL_TYPES:
-        return ComponentClass("package", (purl_type, name, version))
+        # Distribution and, for a language ecosystem, the namespace in the name (req-computing-core-package-9, -10).
+        identity = from_purl(purl, purl_type, name, distro_fallback)
+        if identity.problem:
+            return ComponentClass("", skip=f"package identity: {identity.problem}")
+        if len(identity.name) > LIMITS["name"]:
+            return ComponentClass("", skip=f"name longer than {LIMITS['name']} characters")
+        return ComponentClass("package", (purl_type, identity.distro, identity.name, version))
     if purl_type in LIBRARY_PURL_TYPES or (not purl and ctype in LIBRARY_COMPONENT_TYPES):
         return ComponentClass("library", (purl_type or "generic", name, version))
     if purl:
@@ -514,13 +539,14 @@ def parse_cyclonedx(
                 raise SbomParseError(f"bom-ref {bom_ref!r} names two components, so a dependency on it is ambiguous")
             refs[bom_ref] = component
 
-    packages: dict[tuple[str, str, str], list[Mapping[str, Any]]] = {}
-    libraries: dict[tuple[str, str, str], list[Mapping[str, Any]]] = {}
-    systems: dict[tuple[str, str, str], list[Mapping[str, Any]]] = {}
-    kind_of: dict[int, tuple[str, tuple[str, str, str]]] = {}
+    packages: dict[tuple[str, ...], list[Mapping[str, Any]]] = {}
+    libraries: dict[tuple[str, ...], list[Mapping[str, Any]]] = {}
+    systems: dict[tuple[str, ...], list[Mapping[str, Any]]] = {}
+    kind_of: dict[int, tuple[str, tuple[str, ...]]] = {}
 
+    fallback = document_distro(components)
     for component in components:
-        classified = classify_component(component, notes)
+        classified = classify_component(component, notes, fallback)
         if classified.skip:
             skipped_components[classified.skip] += 1
         elif classified.kind == "os":
@@ -538,7 +564,7 @@ def parse_cyclonedx(
     purl_conflicts: list[str] = []
     duplicates = 0
 
-    def pick(copies: list[Mapping[str, Any]], key: tuple[str, str, str]) -> Mapping[str, Any]:
+    def pick(copies: list[Mapping[str, Any]], key: tuple[str, ...]) -> Mapping[str, Any]:
         """The one copy a duplicated key keeps: smallest purl, then smallest canonical text."""
         nonlocal duplicates
         if len(copies) == 1:
@@ -551,11 +577,11 @@ def parse_cyclonedx(
         return ordered[0]
 
     # packages, and the source package each apk or rpm package is built from
-    package_labels: dict[tuple[str, str, str], str] = {}
+    package_labels: dict[tuple[str, ...], str] = {}
     source_labels: dict[tuple[str, str, str], str] = {}
     for key in sorted(packages):
         component = pick(packages[key], key)
-        ecosystem, name, version = key
+        ecosystem, distro, name, version = key
         who = "/".join(key)
         props, cpe_values = _properties(component, notes, who)
         purl = _text(component.get("purl"))
@@ -570,7 +596,7 @@ def parse_cyclonedx(
         dropped = [c for c in dict.fromkeys(cpe_values) if c != cpe and not c.startswith("cpe:2.3:")]
         if dropped:
             notes.append(f"{'/'.join(key)}: {len(dropped)} syft:cpe23 value(s) are not CPE 2.3 names; left out")
-        label = _label(PACKAGE, {"ecosystem": ecosystem, "name": name, "version": version})
+        label = _label(PACKAGE, {"ecosystem": ecosystem, "distro": distro, "name": name, "version": version})
         package_labels[key] = label
         nodes[label] = NodeRow(
             ref=label,
@@ -578,6 +604,8 @@ def parse_cyclonedx(
             name=name,
             properties={
                 "ecosystem": ecosystem,
+                "distro": distro,
+                "distro_release": _text(qualifiers.get("distro")) or None,
                 "name": name,
                 "version": version,
                 "architecture": architecture,

@@ -203,7 +203,7 @@ class TestDescribesHost:
         nodes = {
             "sbom": _create(TYPE, DOCUMENT),
             "host": _create("computing_core__host", HOST),
-            "package": _create("computing_core__package", {"ecosystem": "apk", "name": "zlib", "version": "1"}),
+            "package": _create("computing_core__package", {"ecosystem": "apk", "distro": "wolfi", "name": "zlib", "version": "1"}),
             "os": _create("computing_core__operating_system", {"os_id": "wolfi", "version_id": "1", "build_id": ""}),
         }
         with pytest.raises(InvalidEdgeError):

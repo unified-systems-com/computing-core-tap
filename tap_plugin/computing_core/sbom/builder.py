@@ -22,17 +22,19 @@ from collections.abc import Iterable, Mapping
 from typing import Any, Final
 from urllib.parse import quote
 
+from tap_plugin.computing_core.package_identity import NO_DISTRO
+
 #: Every scanner tried reads 1.6; Trivy 0.70.0 could not decode 1.7 (tap#1036).
 SPEC_VERSION: Final[str] = "1.6"
 
 #: One package or library as a mapping of node properties.
 Properties = Mapping[str, Any]
-#: A ``(ecosystem, name, version)`` natural key.
-PackageKey = tuple[str, str, str]
+#: A ``(ecosystem, distro, name, version)`` natural key; a library has no distro, so it is ``""`` there.
+PackageKey = tuple[str, str, str, str]
 
 
 def _key(properties: Properties) -> PackageKey:
-    return (str(properties["ecosystem"]), str(properties["name"]), str(properties["version"]))
+    return (str(properties["ecosystem"]), str(properties.get("distro") or ""), str(properties["name"]), str(properties["version"]))
 
 
 def _license(expression: str) -> list[dict[str, str]]:
@@ -40,7 +42,7 @@ def _license(expression: str) -> list[dict[str, str]]:
 
 
 def _one_per_key(rows: Iterable[Properties]) -> list[Properties]:
-    """One row per ``(ecosystem, name, version)``, in key order.
+    """One row per natural key (``(ecosystem, distro, name, version)``; a library's has no distro), in key order.
 
     Two rows with one key are one package on the grid (the key is its identity), so they are one
     component here. Which row is kept does not depend on input order: the smallest by purl, then by
@@ -73,19 +75,21 @@ def build_cyclonedx(
 
     def bom_ref(properties: Properties, kind: str, purl: str) -> str:
         """The purl where there is one and it is unused, else a deterministic handle."""
-        handle = purl if purl and purl not in used else f"computing-core:{kind}:{'/'.join(_key(properties))}"
+        handle = purl if purl and purl not in used else f"computing-core:{kind}:{'/'.join(part for part in _key(properties) if part)}"
         used.add(handle)
         return handle
 
     for properties in _one_per_key(packages):
-        ecosystem, name, version = _key(properties)
+        ecosystem, distro, name, version = _key(properties)
         # A package the grid holds with no purl still needs one, or a reader (this parser, a
         # scanner) would not know its package manager: the minimal purl is written for the
-        # document only, and the grid's own row is untouched.
-        purl = str(
-            properties.get("purl")
-            or f"pkg:{ecosystem}/{quote(name, safe='', errors='replace')}@{quote(version, safe='', errors='replace')}"
-        )
+        # document only, and the grid's own row is untouched. It names the distribution as its
+        # namespace, and a language package's namespace from its name, so the parser keys it alike
+        # (req-computing-core-package-10).
+        segments = [quote(part, safe="", errors="replace") for part in name.split("/")]
+        if distro and distro != NO_DISTRO:
+            segments.insert(0, quote(distro, safe="", errors="replace"))
+        purl = str(properties.get("purl") or f"pkg:{ecosystem}/{'/'.join(segments)}@{quote(version, safe='', errors='replace')}")
         ref = bom_ref(properties, "package", purl)
         ref_of[_key(properties)] = ref
         component: dict[str, Any] = {
@@ -106,7 +110,7 @@ def build_cyclonedx(
         components.append(component)
 
     for properties in _one_per_key(libraries):
-        ecosystem, name, version = _key(properties)
+        ecosystem, _distro, name, version = _key(properties)
         ref = bom_ref(properties, "library", str(properties.get("purl") or ""))
         component = {"type": "library", "bom-ref": ref, "name": name, "version": version}
         if properties.get("purl"):

@@ -23,7 +23,7 @@ from tap_plugin.computing_core.tests.conftest import dimension_view
 
 EDGES = Path(__file__).resolve().parents[1] / "edges"
 
-PACKAGE = {"ecosystem": "apk", "name": "glibc", "version": "2.44-r6", "architecture": "x86_64"}
+PACKAGE = {"ecosystem": "apk", "distro": "wolfi", "name": "glibc", "version": "2.44-r6", "architecture": "x86_64"}
 LIBRARY = {
     "ecosystem": "generic",
     "name": "openssl-fips-provider",
@@ -57,7 +57,7 @@ class TestPackage:
     def test_create_and_display(self):
         node = _create("computing_core__package", {**PACKAGE, "purl": "pkg:apk/wolfi/glibc@2.44-r6?arch=x86_64"})
         node.entity.refresh_from_db()
-        assert node.entity.name == "glibc 2.44-r6"
+        assert node.entity.name == "glibc 2.44-r6 (wolfi)"
         assert dimension_view(node.entity).get("tap.computing") == "runtime"
         assert node.source_document == ""
 
@@ -69,9 +69,10 @@ class TestPackage:
     def test_found_again_by_ecosystem_name_and_version(self):
         node = _create("computing_core__package", PACKAGE)
         model = get_model_class("computing_core__package")
-        assert model.find_existing(ecosystem="apk", name="glibc", version="2.44-r6").pk == node.pk
-        assert model.find_existing(ecosystem="apk", name="glibc", version="2.44-r7") is None
-        assert model.find_existing(ecosystem="pypi", name="glibc", version="2.44-r6") is None
+        assert model.find_existing(ecosystem="apk", distro="wolfi", name="glibc", version="2.44-r6").pk == node.pk
+        assert model.find_existing(ecosystem="apk", distro="wolfi", name="glibc", version="2.44-r7") is None
+        assert model.find_existing(ecosystem="pypi", distro="wolfi", name="glibc", version="2.44-r6") is None
+        assert model.find_existing(ecosystem="apk", distro="alpine", name="glibc", version="2.44-r6") is None
 
     def test_architecture_and_source_document_are_not_identity(self):
         node = _create("computing_core__package", {**PACKAGE, "source_document": "sbom"})
@@ -79,13 +80,13 @@ class TestPackage:
         node.source_document = "uv.lock"
         node.save()
         found = get_model_class("computing_core__package").find_existing(
-            ecosystem="apk", name="glibc", version="2.44-r6"
+            ecosystem="apk", distro="wolfi", name="glibc", version="2.44-r6"
         )
         assert found.pk == node.pk
         assert (found.architecture, found.source_document) == ("aarch64", "uv.lock")
 
     def test_ecosystem_is_a_purl_type(self):
-        assert create_node("computing_core__package", {**PACKAGE, "ecosystem": "pypi"}).success
+        assert create_node("computing_core__package", {**PACKAGE, "ecosystem": "pypi", "distro": "none"}).success
         assert not create_node("computing_core__package", {**PACKAGE, "ecosystem": "APK"}).success
         assert not create_node("computing_core__package", {**PACKAGE, "ecosystem": ""}).success
 
@@ -143,7 +144,7 @@ class TestPackage:
         node.cpe_candidates = ["cpe:2.3:a:glibc:glibc:2.44:*:*:*:*:*:*:*"]
         node.save()
         found = get_model_class("computing_core__package").find_existing(
-            ecosystem="apk", name="glibc", version="2.44-r6"
+            ecosystem="apk", distro="wolfi", name="glibc", version="2.44-r6"
         )
         assert found.pk == node.pk
 
@@ -188,7 +189,7 @@ class TestSourcePackage:
 
     def test_a_package_and_its_source_package_are_two_nodes(self):
         """An origin that is the package itself (47 of 101 in the tap-web image) is still two nodes."""
-        pkg = _create("computing_core__package", {"ecosystem": "apk", "name": "zlib", "version": "1.3.1-r5"})
+        pkg = _create("computing_core__package", {"ecosystem": "apk", "distro": "wolfi", "name": "zlib", "version": "1.3.1-r5"})
         src = _create("computing_core__source_package", {"ecosystem": "apk", "name": "zlib", "version": "1.3.1-r5"})
         assert pkg.entity.entity_type != src.entity.entity_type
         assert pkg.entity_id != src.entity_id
@@ -218,7 +219,7 @@ class TestLibrary:
         ).success
 
     def test_a_package_and_a_library_of_one_name_are_two_nodes(self):
-        pkg = _create("computing_core__package", {"ecosystem": "pypi", "name": "cryptography", "version": "46.0.0"})
+        pkg = _create("computing_core__package", {"ecosystem": "pypi", "distro": "none", "name": "cryptography", "version": "46.0.0"})
         lib = _create("computing_core__library", {"ecosystem": "pypi", "name": "cryptography", "version": "46.0.0"})
         assert pkg.entity.entity_type != lib.entity.entity_type
 

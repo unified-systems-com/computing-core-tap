@@ -338,7 +338,7 @@ class TestRpmSourcePackagesAreDrawn:
 
     def test_a_package_with_no_source_rpm_is_noted_not_refused(self, rpm_batch: SbomBatch):
         (pubkey,) = [n for n in rpm_batch.nodes_of(PACKAGE) if n.properties["name"] == "gpg-pubkey"]
-        who = f"rpm/gpg-pubkey/{pubkey.properties['version']}"
+        who = f"rpm/almalinux/gpg-pubkey/{pubkey.properties['version']}"
         assert f"{who}: no source RPM is stated; no source package is drawn" in rpm_batch.report.notes
 
     def test_the_property_is_used_when_the_purl_states_no_upstream(self):
@@ -362,7 +362,7 @@ class TestRpmSourcePackagesAreDrawn:
         batch = parse_cyclonedx(_doc([component]), host_id=HOST, verification=VERIFIED)
         assert not batch.nodes_of(SOURCE)
         assert not batch.edges_of(DERIVES)
-        notes = [n for n in batch.report.notes if n.startswith("rpm/openssh-clients/")]
+        notes = [n for n in batch.report.notes if n.startswith("rpm/almalinux/openssh-clients/")]
         assert len(notes) == 3
 
     def test_a_nosrc_rpm_parses(self):
@@ -922,14 +922,24 @@ class TestPurlRules:
 class TestPackageIdentityPolicy:
     """The key is (ecosystem, name, version): a purl namespace or an architecture is not identity."""
 
-    def test_two_namespaces_of_one_name_and_version_are_one_package_and_the_conflict_is_reported(self):
+    @pytest.mark.spec("req-computing-core-package-10")
+    def test_two_namespaces_of_one_name_and_version_are_two_packages(self):
+        """George, Q96 (2026-12-13): a language package's name carries its purl namespace, so two Maven groups'
+        ``core@1`` are two packages. Until then this test held the opposite: one package and a reported conflict."""
         a = _comp("core", "1", ref="a", purl="pkg:maven/org.a/core@1")
         b = _comp("core", "1", ref="b", purl="pkg:maven/org.b/core@1")
         batch = parse_cyclonedx(_doc([a, b]), host_id=HOST, verification=VERIFIED)
+        assert sorted((p.properties["name"], p.properties["distro"]) for p in batch.nodes_of(PACKAGE)) == [("org.a/core", "none"), ("org.b/core", "none")]
+        assert batch.report.duplicate_components_collapsed == 0
+        assert batch.report.purl_conflicts == ()
+
+    def test_two_purls_of_one_key_are_still_one_package_and_the_conflict_is_reported(self):
+        a = _comp("curl", "8", ref="a", purl="pkg:deb/debian/curl@8?arch=amd64&distro=debian-12")
+        b = _comp("curl", "8", ref="b", purl="pkg:deb/debian/curl@8?arch=amd64&distro=debian-13")
+        batch = parse_cyclonedx(_doc([a, b]), host_id=HOST, verification=VERIFIED)
         assert len(batch.nodes_of(PACKAGE)) == 1
-        assert batch.nodes_of(PACKAGE)[0].properties["purl"] == "pkg:maven/org.a/core@1"
         assert batch.report.duplicate_components_collapsed == 1
-        assert "maven/core/1: kept 'pkg:maven/org.a/core@1'" in batch.report.purl_conflicts[0]
+        assert "deb/debian/curl/8: kept 'pkg:deb/debian/curl@8?arch=amd64&distro=debian-12'" in batch.report.purl_conflicts[0]
 
     def test_two_architectures_of_one_deb_are_one_package(self):
         amd = _comp("curl", "8", ref="a", purl="pkg:deb/debian/curl@8?arch=amd64")

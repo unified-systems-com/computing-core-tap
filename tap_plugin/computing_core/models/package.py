@@ -2,8 +2,10 @@
 
 from typing import Any, ClassVar
 
+from django.contrib.postgres.indexes import HashIndex
 from django.core.exceptions import ValidationError
 from django.db import models
+from tap_plugin.computing_core.package_identity import NO_DISTRO, distro_problem
 
 from tap_grid.event_time import NO_EVENT_TIME
 from tap_grid.models import BaseModel
@@ -34,8 +36,10 @@ CPE_CANDIDATES_SCHEMA: dict[str, Any] = {
 class Package(BaseModel):
     """A package a package manager installed: an apk, deb or rpm, a Python or npm distribution.
 
-    One node per ``(ecosystem, name, version)``, the unit an SBOM lists and a scanner matches
-    advisories against. Not a library: a ``library`` is code an application imports or links
+    One node per ``(ecosystem, distro, name, version)``, the unit an SBOM lists and a scanner matches
+    advisories against. ``distro`` is the distribution that built it (``debian``, ``rhel``), or ``none``
+    for a language ecosystem; a language package's ``name`` carries its purl namespace
+    (``org.example/foo``). The rules are in ``package_identity``. Not a library: a ``library`` is code an application imports or links
     that was built outside a package manager; a package is the unit the manager installs and may
     bundle many things (``SHIPS_LIBRARY``). A scanner finding attaches to a package with the
     existing ``CARRIES_COMPLIANCE_FINDING`` edge, whose source side is open.
@@ -50,12 +54,12 @@ class Package(BaseModel):
     ENTITY_NAME: ClassVar[str] = "Package"
     ENTITY_DESCRIPTION: ClassVar[str] = (
         "A package a package manager installed (an apk, deb or rpm; a Python or npm distribution), "
-        "one node per ecosystem, name and version. The unit an SBOM lists and a scanner matches "
+        "one node per ecosystem, distribution, name and version. The unit an SBOM lists and a scanner matches "
         "advisories against. Hosts install it; a library it ships, or crypto it carries, hang off it."
     )
     ENTITY_ICON: ClassVar[str] = "package"
     DEFAULT_DIMENSIONS: ClassVar[dict[str, str]] = {"tap.computing": "runtime"}
-    NATURAL_KEY: ClassVar[tuple[str, ...]] = ("ecosystem", "name", "version")
+    NATURAL_KEY: ClassVar[tuple[str, ...]] = ("ecosystem", "distro", "name", "version")
     # No event time: a package at a version carries no release or install time.
     EVENT_TIME: ClassVar[Any] = NO_EVENT_TIME
     DEFAULT_DISPLAY: ClassVar[dict[str, Any]] = {
@@ -86,6 +90,8 @@ class Package(BaseModel):
 
     FIELD_CRUD_SCHEMA: ClassVar[dict[str, Any]] = {
         "ecosystem": {"type": "string", "pattern": PURL_TYPE_PATTERN},
+        "distro": {"type": "string", "minLength": 1},
+        "distro_release": {"type": ["string", "null"]},
         "name": {"type": "string", "minLength": 1},
         "version": {"type": "string", "minLength": 1},
         "architecture": {"type": "string", "pattern": ARCHITECTURE_PATTERN},
@@ -97,6 +103,8 @@ class Package(BaseModel):
     }
     FIELD_VALIDATION_SCHEMA: ClassVar[dict[str, Any]] = {
         "ecosystem": {"validation": "jsonschema", "schema": {"type": "string", "pattern": PURL_TYPE_PATTERN}},
+        "distro": {"validation": "jsonschema", "schema": {"type": "string", "minLength": 1}},
+        "distro_release": {"validation": "jsonschema", "schema": {"type": ["string", "null"]}},
         "name": {"validation": "jsonschema", "schema": {"type": "string", "minLength": 1}},
         "version": {"validation": "jsonschema", "schema": {"type": "string", "minLength": 1}},
         "architecture": {"validation": "jsonschema", "schema": {"type": "string", "pattern": ARCHITECTURE_PATTERN}},
@@ -106,7 +114,7 @@ class Package(BaseModel):
         "license": {"validation": "jsonschema", "schema": {"type": "string"}},
         "source_document": {"validation": "jsonschema", "schema": {"type": "string"}},
     }
-    CREATE_REQUIRED: ClassVar[list[str]] = ["ecosystem", "name", "version"]
+    CREATE_REQUIRED: ClassVar[list[str]] = ["ecosystem", "distro", "name", "version"]
 
     ecosystem = models.CharField(
         max_length=32,
@@ -115,7 +123,30 @@ class Package(BaseModel):
         db_index=True,
         help_text="The package-URL type of the manager that installs it: apk, deb, rpm, pypi, npm, generic, ...",
     )
-    name = models.CharField(max_length=255, blank=True, default="", db_index=True, help_text="Package name.")
+    # Unbounded: os-release(5) sets no length for an ID, so none is assumed. No btree holds it (see Meta).
+    distro = models.TextField(
+        blank=True,
+        default="",
+        help_text=(
+            "The distribution that built it, as its purl namespace names it (os-release ID: debian, ubuntu, rhel, "
+            "amzn, alpine), or 'none' for a language ecosystem. Identity. Empty only on a row written before "
+            "the field existed, which a reload replaces."
+        ),
+    )
+    # Null is 'not reported', apart from an empty release (req-computing-core-package-11).
+    distro_release = models.TextField(  # noqa: DJ001  (req-computing-core-package-11)
+        null=True,
+        blank=True,
+        default=None,
+        help_text="The distribution release, as the writer reports it (the purl distro= qualifier: debian-12, amzn-2023). Not identity; null when not reported.",
+    )
+    name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="Package name; for a language ecosystem, with its purl namespace as the purl spells it (org.example/foo, @scope/foo).",
+    )
     version = models.CharField(
         max_length=128, blank=True, default="", help_text="Version exactly as the package manager reports it."
     )
@@ -149,14 +180,27 @@ class Package(BaseModel):
 
     class Meta(BaseModel.Meta):
         db_table = "computing_core__package"
+        # The natural-key search index, declared under core's own name so core does not generate its
+        # composite btree (tap_grid.models._install_natural_key_index skips a declared one): distro is
+        # unbounded, and a btree entry is capped near 2.7 KB. A hash index on the bounded name serves the
+        # key lookup, as package_stream's does.
+        indexes = [HashIndex(fields=["name"], name="nk_computing_core__package")]
 
     def validate(self) -> None:
-        """``cpe_candidates`` never repeats ``cpe`` (req-computing-core-package-7)."""
+        """``cpe_candidates`` never repeats ``cpe`` (req-computing-core-package-7); ``distro`` fits ``ecosystem`` (-9)."""
         if self.cpe and isinstance(self.cpe_candidates, list) and self.cpe in self.cpe_candidates:
             raise ValidationError({"cpe_candidates": ["cpe_candidates must not repeat cpe."]})
+        problem = distro_problem(self.ecosystem, self.distro)
+        if problem:
+            raise ValidationError({"distro": [problem]})
 
     def get_name(self) -> str:
-        return f"{self.name} {self.version}".strip()
+        """``name version``, then the distribution in brackets for a distribution package: one name and version is
+        a different build on each distribution, so the label says which."""
+        label = f"{self.name} {self.version}".strip()
+        if self.distro and self.distro != NO_DISTRO:
+            label = f"{label} ({self.distro})"
+        return label[:255]
 
     def __str__(self) -> str:
         return self.get_name()

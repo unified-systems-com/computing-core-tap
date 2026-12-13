@@ -46,6 +46,7 @@ from tap_plugin.computing_core.sbom.parser import (
     _check_format,
     _text,
     classify_component,
+    document_distro,
     require_verified,
 )
 
@@ -69,8 +70,8 @@ NOT_AFFECTED_STATES: Final[frozenset[str]] = frozenset(
 )
 
 _KIND_TYPE: Final[Mapping[str, str]] = {"package": PACKAGE, "library": LIBRARY, "os": OPERATING_SYSTEM}
-_KEY_FIELDS: Final[Mapping[str, tuple[str, str, str]]] = {
-    "package": ("ecosystem", "name", "version"),
+_KEY_FIELDS: Final[Mapping[str, tuple[str, ...]]] = {
+    "package": ("ecosystem", "distro", "name", "version"),
     "library": ("ecosystem", "name", "version"),
     "os": ("os_id", "version_id", "build_id"),
 }
@@ -82,9 +83,9 @@ class ComponentKey:
 
     entity_type: str
     """``computing_core__package``, ``computing_core__library`` or ``computing_core__operating_system``."""
-    values: tuple[str, str, str]
+    values: tuple[str, ...]
     """The natural-key values in the order of ``fields``."""
-    fields: tuple[str, str, str]
+    fields: tuple[str, ...]
     """The natural-key field names of ``entity_type``."""
     name: str
     version: str
@@ -434,6 +435,8 @@ def parse_cyclonedx_vulnerabilities(data: bytes, *, verification: Verification) 
     document = _load(data)
     _check_format(document)
     components, _ = _flatten(document)
+    # The same distribution fallback the component parser uses, so both key a package alike (-vulns-4).
+    fallback = document_distro(components)
 
     raw_vulns = document.get("vulnerabilities")
     if raw_vulns is None:
@@ -482,7 +485,7 @@ def parse_cyclonedx_vulnerabilities(data: bytes, *, verification: Verification) 
     skipped_matches: Counter[str] = Counter()
     duplicates = 0
     by_id: dict[str, list[Mapping[str, Any]]] = {}
-    matches: dict[tuple[str, str, tuple[str, str, str]], VulnerabilityMatch] = {}
+    matches: dict[tuple[str, str, tuple[str, ...]], VulnerabilityMatch] = {}
     all_detectors: dict[tuple[str, str | None], Detector] = {}
 
     for entry in raw_vulns:
@@ -514,7 +517,7 @@ def parse_cyclonedx_vulnerabilities(data: bytes, *, verification: Verification) 
             if component is None:
                 skipped_matches["affects names no listed component"] += 1
                 continue
-            classified = classify_component(component, notes)
+            classified = classify_component(component, notes, fallback)
             if classified.skip:
                 skipped_matches[f"affects a component that becomes no node ({classified.skip})"] += 1
                 continue

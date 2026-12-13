@@ -19,8 +19,8 @@ from tap_plugin.computing_core.tests.conftest import dimension_view
 
 EDGES = Path(__file__).resolve().parents[1] / "edges"
 C = "computing_core__"
-ROOT = {"ecosystem": "pypi", "name": "tap", "version": "0.25.0"}
-DEP = {"ecosystem": "pypi", "name": "django", "version": "6.0.8"}
+ROOT = {"ecosystem": "pypi", "distro": "none", "name": "tap", "version": "0.25.0"}
+DEP = {"ecosystem": "pypi", "distro": "none", "name": "django", "version": "6.0.8"}
 WOLFI = {"os_id": "wolfi", "version_id": "20230201", "build_id": "sha256:" + "a" * 64, "rolling": True}
 HOST = {"host_type": "assert", "stable_id": "tap-web-image", "kind": "container"}
 
