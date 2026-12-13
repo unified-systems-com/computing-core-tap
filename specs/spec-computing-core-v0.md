@@ -40,7 +40,7 @@ Networking is an especially important part of this layer. v0 should model the st
 | req-computing-core-image-tag | [Image Tag Modeling](#image-tag-modeling) | Implemented | `image_tag`: a registry, repository and tag name that points at image hosts through `TAGS_IMAGE`; a short Docker Hub reference is expanded so every writer's tags join |
 | req-computing-core-kubernetes | [Kubernetes Runtime Placement](#kubernetes-runtime-placement) | In Development | First cut: `kubernetes_cluster` keyed `(tap.computing.kubernetes_cluster_type, stable_id)`; `kubernetes_namespace`, `kubernetes_pod` and `kubernetes_node` keyed by uid; `kubernetes_container` keyed `(pod_uid, name)`; six edges; a node's machine is a `host` under a new host type |
 | req-computing-core-os-accounts | [OS Accounts And Groups](#os-accounts-and-groups) | Implemented | `os_user` / `os_group` live in one host's account database, keyed to it; `user` retired |
-| req-computing-core-package | [Package Modeling](#package-modeling) | Implemented | `package`: one release of an apk/deb/rpm/pypi/npm package, keyed `(ecosystem, name, version)` |
+| req-computing-core-package | [Package Modeling](#package-modeling) | Implemented | `package`: one release of an apk/deb/rpm/pypi/npm package, keyed `(ecosystem, distro, name, version)`; `distro` is the building distribution, or `none` for a language ecosystem |
 | req-computing-core-source-package | [Source Package Modeling](#source-package-modeling) | Implemented | `source_package`: the source a binary package is built from (an apk origin, an rpm source RPM), keyed `(ecosystem, name, version)`; every package draws `DERIVES_FROM_SOURCE_PACKAGE` to it (an rpm only when its source RPM is stated) |
 | req-computing-core-package-stream | [Package Stream Modeling](#package-stream-modeling) | Implemented | `package_stream`: one binary package name as a distribution release ships it from one repository, every version, keyed `(ecosystem, distro, repository, name)`; what a distribution vendor's per-package statement is about |
 | req-computing-core-library | [Library Modeling](#library-modeling) | Implemented | `library`: code built or vendored outside a package manager; whether it carries cryptography is an edge, not a column |
@@ -817,7 +817,9 @@ A `package` is one release of something a package manager installs: an apk of a 
 | field | meaning |
 | --- | --- |
 | `ecosystem` | The package-URL type of the manager: `apk`, `deb`, `rpm`, `pypi`, `npm`, `generic`. Lower-case, an open vocabulary (the purl spec adds types). Identity. |
-| `name`, `version` | As the package manager reports them. Identity. |
+| `distro` | The distribution that built it: for a distribution package type (`apk`, `alpm`, `deb`, `rpm`), the purl namespace, lower-cased, an os-release `ID` with no release in it (`debian`, `ubuntu`, `rhel`, `amzn`, `alpine`). For every other type, the declared token `none`. Required, never empty. Unbounded text (os-release sets no length). Identity. |
+| `distro_release` | The release of that distribution as the writer reports it: the purl `distro=` qualifier (`debian-12`, `amzn-2023`), else whatever the writer's source states. Null when not reported; a writer that knows only the key fields leaves it null. Not identity. |
+| `name`, `version` | As the package manager reports them. Identity. For a language ecosystem whose purl has a namespace, `name` carries it as the purl spells it, decoded: `org.example/foo` (Maven group and artifact), `@scope/foo` (npm), `github.com/acme/tool` (Go module path). |
 | `architecture` | `x86_64`, `aarch64`, `noarch`; empty where the ecosystem has none. The value of the observation that last wrote it. Not identity. |
 | `purl`, `cpe`, `license` | CycloneDX component fields of the same names. `license` holds an SPDX expression. `purl` is kept whole, qualifiers included (`arch`, `distro`, `upstream`); nothing trims or rebuilds it. |
 | `cpe_candidates` | The other CPE 2.3 names a document lists for the same component (Syft writes them as repeated `syft:cpe23` properties: `libssl3` carries three beside its `cpe`). A list of strings, each starting `cpe:2.3:`, never repeating `cpe`; empty where the document lists none. Not identity. |
@@ -825,7 +827,39 @@ A `package` is one release of something a package manager installs: an apk of a 
 
 The names follow CycloneDX components so an SBOM row maps in without translation. CycloneDX `bom-ref` is not stored: it is a document-local handle, not identity. File hashes are not stored: no inventory column needs them, and the SBOM remains the place that carries them.
 
-**Why `(ecosystem, name, version)` and not the purl.** A purl for an apk carries `arch` and `distro` qualifiers that differ between two scans of the same package. Identity is the three facts every ecosystem has; the qualifiers that matter are columns. Two architectures of one release are one node, because a vulnerability attaches to the release and the inventory counts it once. The cost is that `architecture` and `source_document` hold the last observation's value when two documents disagree.
+**Why `(ecosystem, distro, name, version)` and not the purl.** A purl for an apk carries `arch` and `distro` qualifiers that differ between two scans of the same package. Identity is the facts every writer can state; the qualifiers that matter are columns.
+
+**Why `distro` is identity (George, Q95, 2026-12-13).** One name at one version is a different build on each distribution that ships it: Debian's `openssl 3.0.11-1` and Ubuntu's are different bytes, and a distribution's advisory speaks for its own build only. Before this, both were one node, so a finding or an advisory for one was joined to hosts running the other. A writer that cannot name the distribution of a distribution package does not write the package: an empty or guessed `distro` would put it back on that shared node.
+
+**The release is not identity.** `bookworm` and `trixie` builds of one Debian package carry different versions, so the version already tells them apart; where two releases ship the very same version string, it is the same source build. Keying on the release would also split what writers can agree on: an SBOM names the release, and a scanner that reports only an OS family does not.
+
+**Language ecosystems carry `none`, never an empty string (Q95; explicit over silent, Q85c).** A PyPI wheel or an npm tarball is the same artifact on every distribution, so it has no distribution, and the key says so in a word a reader can see. Validation refuses `none` on a distribution package type and anything but `none` on every other type, so the two cannot be mixed up. Adding a distribution package type (one whose purl namespace is the distribution) is one entry in `package_identity.DISTRO_PURL_TYPES`.
+
+**A language package's name carries its namespace (George, Q96, 2026-12-13).** Two Maven artifacts named `core` at `1.0` under `org.a` and `org.b` are two packages; before this they were one node, because the namespace was dropped. The purl's own spelling is used (decoded), because the purl is what every writer has in common.
+
+**`distro` spellings: an open vocabulary with named conventions.** computing_core refuses no distribution it has not heard of. Writers use the os-release `ID` of the distribution, because it is what Syft (and so Anchore) writes as the purl namespace, and it is easy to derive from an OS string. The conventions, so that writers land on one node:
+
+| Distribution | `distro` | Not |
+| --- | --- | --- |
+| Amazon Linux (all releases) | `amzn` | `amazon`, `amazonlinux`, `al2023` |
+| Red Hat Enterprise Linux | `rhel` | `redhat` (the purl specification's examples use it; Syft does not) |
+| Oracle Linux | `ol` | `oracle`, `oraclelinux` |
+| SUSE Linux Enterprise Server | `sles` | `suse` |
+| openSUSE Leap | `opensuse-leap` | `opensuse` |
+| AlmaLinux, Rocky Linux | `almalinux`, `rocky` | |
+| CentOS, Fedora | `centos`, `fedora` | |
+| Debian, Ubuntu | `debian`, `ubuntu` | |
+| Alpine, Wolfi, Chainguard | `alpine`, `wolfi`, `chainguard` | |
+| Azure Linux / CBL-Mariner | `azurelinux`, `mariner` (as the system's own os-release states) | |
+| Arch Linux (`alpm`) | `arch` | `archlinux` |
+
+A writer whose source names a distribution another way maps it to this column and says so in its own spec. A spelling not listed is accepted as written and should be added here.
+
+**`distro` here is not `package_stream.distro`.** A stream's `distro` is the distribution *release* in the source's own spelling (req-computing-core-package-stream), because a vendor's per-stream statement is about one release. A package's `distro` is the distribution alone, and its release is `distro_release`. The two are different facts under one word; the stream's is left as it is for now.
+
+**Rows written before the field.** Migration `0007_package_distro` adds `distro` with an empty value on existing rows and does not guess one; validation refuses the empty value on the row's next write. The grid is reloaded rather than migrated (pre-users, 2026-11-13), so a reload replaces them.
+
+**The parser (req-computing-core-sbom-parse).** For a component of a distribution package type, `distro` is its purl namespace; where the purl has none, it is the one distribution the document states for the system it describes (its `operating-system` component's `syft:distro:id`, else its name), and where the document states none or two, the component becomes no package (`skipped_components` names why). `distro_release` is the purl's `distro=` qualifier. The vulnerability reader applies the same rule (req-computing-core-sbom-vulns-4). Two architectures of one release are one node, because a vulnerability attaches to the release and the inventory counts it once. The cost is that `architecture` and `source_document` hold the last observation's value when two documents disagree.
 
 **A package is not a library.** A package may bundle many things; a `library` is code built or vendored outside a package manager. A package that ships a library draws `SHIPS_LIBRARY`. A scanner finding attaches to a package through the existing `CARRIES_COMPLIANCE_FINDING` edge, whose source side is open.
 
@@ -833,7 +867,7 @@ The names follow CycloneDX components so an SBOM row maps in without translation
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
-| req-computing-core-package-1 | Keyed By Ecosystem, Name And Version | Implemented | `computing_core__package` declares `NATURAL_KEY = (ecosystem, name, version)` and all three are required. The same name in another ecosystem, or another version, is another node. | `tests/test_software_inventory.py::TestPackage::test_found_again_by_ecosystem_name_and_version` |
+| req-computing-core-package-1 | Keyed By Ecosystem, Name And Version | Implemented | `computing_core__package` declares `NATURAL_KEY = (ecosystem, distro, name, version)` (`distro` since -9) and all are required. The same name in another ecosystem, or another version, is another node. | `tests/test_software_inventory.py::TestPackage::test_found_again_by_ecosystem_name_and_version` |
 | req-computing-core-package-2 | Architecture And Source Are Not Identity | Implemented | Changing `architecture` or `source_document` leaves the row findable by its key. | `::TestPackage::test_architecture_and_source_document_are_not_identity` |
 | req-computing-core-package-3 | Ecosystem Is A Purl Type | Implemented | `ecosystem` is a lower-case purl type; an upper-case or empty value is refused. | `::TestPackage::test_ecosystem_is_a_purl_type` |
 | req-computing-core-package-4 | Runtime Dimension | Implemented | A package carries `tap.computing: runtime`. | `::TestPackage::test_create_and_display` |
@@ -858,6 +892,9 @@ The distro resolved from the purl `distro=` qualifier even with no operating-sys
 | --- | --- | :---: | --- | --- |
 | req-computing-core-package-6 | Whole Purl Kept | Implemented | The `purl` column holds the purl exactly as the document gave it, `arch`, `distro` and `upstream` qualifiers included. The parser does not trim, normalise or rebuild it. | `tests/test_sbom_parse.py::TestMatchingFieldsSurvive::test_purl_qualifiers_survive`, `tests/test_software_inventory.py::TestPackage::test_whole_purl_is_stored_as_given`. The 1024-character column already holds them; the gap found 2026-10-15 was a bundle that wrote bare purls (177 of 178 rows). |
 | req-computing-core-package-7 | CPE Candidates Are A Schema'd List | Implemented | `cpe_candidates` accepts a list of unique strings each beginning `cpe:2.3:` and refuses anything else; it defaults to the empty list and never repeats `cpe`. Declared in both `FIELD_CRUD_SCHEMA` and `FIELD_VALIDATION_SCHEMA` (a JSON column with no schema is `{type: object}` and blocks strict validation). | `tests/test_software_inventory.py::TestPackage::test_cpe_candidates_default_to_the_empty_list`, `::test_cpe_candidates_hold_a_list_of_cpe23_names`, `::test_cpe_candidates_refuse_anything_else`, `::test_cpe_candidates_never_repeat_cpe`, `::test_cpe_candidates_are_declared_in_both_schemas`. Additive migration `0011`. |
+| req-computing-core-package-9 | Keyed By Ecosystem, Distro, Name And Version | Implemented | `computing_core__package` declares `NATURAL_KEY = (ecosystem, distro, name, version)` and all four are required. One name and version under two distributions is two nodes. `distro` is refused when empty, when `none` on a distribution package type (`apk`, `alpm`, `deb`, `rpm`), when anything but `none` on any other type, and when a distribution package's value is not an os-release ID. | `tests/test_package_distro.py::TestKey`. |
+| req-computing-core-package-10 | The Parser States The Distribution And The Namespace | Implemented | The SBOM parser writes a distribution package's `distro` from its purl namespace, lower-cased, else from the document's one operating system, else skips the component naming why (a distribution purl whose namespace has more than one segment is skipped too, never collapsed onto its first); `distro_release` from the `distro=` qualifier; a language package's `distro` as `none` and its `name` with its purl namespace (`org.example/foo`, `@scope/foo`, a Go module path). The vulnerability reader keys a package the same way. | `tests/test_package_distro.py::TestParser`. |
+| req-computing-core-package-11 | Release Is Not Identity | Implemented | Changing `distro_release` leaves the row findable by its key; a writer may leave it null. | `tests/test_package_distro.py::TestKey`. |
 | req-computing-core-package-8 | One Observation, Never A Join | Implemented | `architecture` holds the one value the document gave for this component (the `arch=` qualifier). No writer concatenates two architectures into one string. | `tests/test_sbom_parse.py::TestOneArchitectureNeverAJoin`, `tests/test_software_inventory.py::TestPackage::test_architecture_is_one_value_never_a_join`. Found 2026-10-15: the inventory bundle held `aarch64, x86_64` in one column. The release is one node across architectures (above), so the column is the last observation, not a set. |
 
 ### Source Package Modeling
@@ -1353,7 +1390,7 @@ Status: `Implemented`
 
 A library has no edge in the batch: the vocabulary has no host-to-library edge (`SHIPS_LIBRARY` runs from a package, `LOADS_LIBRARY` from a program, and the document names neither relation), so a library node is reachable only by its own key until a collector or a later edge says what ships or loads it. CycloneDX `bom-ref` is a handle inside one document and is used only to resolve `dependencies`; it is not stored. File hashes are not stored (3 of 192 components carry one in the tap-web document).
 
-**Duplicates.** A component listed twice with one `(ecosystem, name, version)` is one node. If the copies carry different purls, the lexicographically smallest is kept and the report names the others, so the result does not depend on document order. The key is `(ecosystem, name, version)` and nothing else, so a purl namespace and an architecture are not identity: `maven` `org.a:core@1` and `org.b:core@1` are one package, and a deb `curl@8` for `amd64` and for `arm64` is one package (the smallest purl is kept, `architecture` is that purl's, and the report's `purl_conflicts` names both). Keeping them apart would need the namespace or architecture in the natural key, which is a model change this spec does not make.
+**Duplicates.** A component listed twice with one key is one node: a package's key is `(ecosystem, distro, name, version)` (req-computing-core-package-9), a library's `(ecosystem, name, version)`. If the copies carry different purls, the lexicographically smallest is kept and the report names the others, so the result does not depend on document order. An architecture or a release is not identity: a deb `curl@8` for `amd64` and for `arm64`, or under `distro=debian-12` and `debian-13`, is one package (the smallest purl is kept, `architecture` and `distro_release` are that purl's, and the report's `purl_conflicts` names both). A namespace is identity since 2026-12-13: a distribution package's namespace is its `distro`, and a language package's is part of its `name`, so `maven` `org.a/core@1` and `org.b/core@1` are two packages (George, Q96; before, they were one, and this paragraph said so).
 
 **Fail closed.** A document the parser cannot read raises `SbomParseError` naming why. It never returns an empty batch, because an empty batch reads as "this host has no software".
 
@@ -1473,7 +1510,7 @@ Status: `Implemented`
 | `analysis.state` | `analysis_state`; `resolved`, `resolved_with_pedigree`, `false_positive` and `not_affected` make `exposed` false |
 | `tools.components` | each match's `detectors`, and the batch's `detectors` |
 
-**Component identity is `parse_cyclonedx`'s.** The kind and natural key of a component come from one function, `classify_component`, which `parse_cyclonedx` also calls to build its nodes, so a match cannot name a node the parser would not make. A package or library is keyed `(ecosystem, name, version)`, an operating system `(os_id, version_id, build_id)`. `ComponentKey.entity_type` and `.key` are what a caller hands the grid to find the row (a GRIFT edge endpoint by `from_key`).
+**Component identity is `parse_cyclonedx`'s.** The kind and natural key of a component come from one function, `classify_component`, which `parse_cyclonedx` also calls to build its nodes, so a match cannot name a node the parser would not make. A package is keyed `(ecosystem, distro, name, version)`, a library `(ecosystem, name, version)`, an operating system `(os_id, version_id, build_id)`. Both readers take the distribution fallback from the same document (req-computing-core-package-10), so they key a package alike. `ComponentKey.entity_type` and `.key` are what a caller hands the grid to find the row (a GRIFT edge endpoint by `from_key`).
 
 **Absent is not empty.** A document with no `vulnerabilities` key was never scanned and is refused with `SbomParseError`; `"vulnerabilities": []` was scanned and returns an empty batch. Inside a record, `None` is not said and an empty value is looked-and-found-none.
 
@@ -1515,7 +1552,7 @@ Status: `Implemented`
 
 **What it writes.** Per package: `type: library`, `name`, `version`, the whole `purl`, `cpe`, and each `cpe_candidates` entry as a `syft:cpe23` property, because Grype reads those (the build in the table above recovered all 91 findings with them and 89 without). Libraries are included, since the provider matches on its CPE alone. The operating system goes in as an `operating-system` component with `syft:distro:id` and `syft:distro:versionID`. `REQUIRES_PACKAGE` becomes `dependencies`. `bom-ref` is the purl where there is one and a deterministic handle where there is not.
 
-**What it never does.** It writes nothing to the grid and nothing to disk, and the same inputs give the same bytes. Two input rows with one `(ecosystem, name, version)` are one component (the one with the smallest purl is written). A package the grid holds with no `purl` is written with a minimal `pkg:<ecosystem>/<name>@<version>`, or a reader could not tell its package manager, and it carries no `upstream=`, so a package with no `purl`, or one whose purl lacks `upstream=`, comes back from a round trip as its own origin rather than under the source package the grid drew for it. The output is ASCII.
+**What it never does.** It writes nothing to the grid and nothing to disk, and the same inputs give the same bytes. Two input rows with one key (`(ecosystem, distro, name, version)` for a package; a library has no `distro`) are one component (the one with the smallest purl is written). A package the grid holds with no `purl` is written with a minimal `pkg:<ecosystem>/<distro>/<name>@<version>` (no `<distro>` segment for `none`; a language package's `name` splits into its namespace segments), or a reader could not tell its package manager or its distribution, and it carries no `upstream=`, so a package with no `purl`, or one whose purl lacks `upstream=`, comes back from a round trip as its own origin rather than under the source package the grid drew for it. The output is ASCII.
 
 #### Acceptance Criteria
 

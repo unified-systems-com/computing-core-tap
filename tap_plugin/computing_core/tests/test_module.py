@@ -19,7 +19,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 EDGES = PLUGIN / "edges"
 TYPE = "computing_core__module"
 MODULE = {"scope": "tap", "name": "tap_grid", "language": "python", "path": "tap_grid", "source_file_count": 112}
-PACKAGE = {"ecosystem": "pypi", "name": "tap", "version": "0.3.0"}
+PACKAGE = {"ecosystem": "pypi", "distro": "none", "name": "tap", "version": "0.3.0"}
 LIBRARY = {"ecosystem": "pypi", "name": "tap-grid", "version": "0.3.0", "language": "python"}
 EDGE_SLUGS = ("LOADS_MODULE", "CONTAINS_MODULE", "IMPORTS_MODULE")
 

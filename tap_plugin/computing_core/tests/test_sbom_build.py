@@ -42,7 +42,7 @@ def _inputs(batch: SbomBatch) -> dict:
     """What a caller reads off the grid for one host, from a parsed batch: the property mappings."""
     packages = [dict(n.properties) for n in batch.nodes_of(PACKAGE)]
     key_of = {
-        n.ref: (n.properties["ecosystem"], n.properties["name"], n.properties["version"])
+        n.ref: (n.properties["ecosystem"], n.properties["distro"], n.properties["name"], n.properties["version"])
         for n in batch.nodes_of(PACKAGE)
     }
     return {
@@ -103,10 +103,18 @@ class TestTheMatchingFieldsAreEmitted:
         assert len(refs) == len(set(refs))
 
     def test_a_package_with_no_purl_is_written_with_a_minimal_purl(self):
-        """Without one a reader could not tell its package manager."""
-        document = json.loads(build_cyclonedx([{"ecosystem": "apk", "name": "zlib", "version": "1"}]))
-        assert document["components"][0]["purl"] == "pkg:apk/zlib@1"
-        assert document["components"][0]["bom-ref"] == "pkg:apk/zlib@1"
+        """Without one a reader could not tell its package manager, or its distribution (req-computing-core-package-10)."""
+        document = json.loads(build_cyclonedx([{"ecosystem": "apk", "distro": "wolfi", "name": "zlib", "version": "1"}]))
+        assert document["components"][0]["purl"] == "pkg:apk/wolfi/zlib@1"
+        assert document["components"][0]["bom-ref"] == "pkg:apk/wolfi/zlib@1"
+
+    @pytest.mark.spec("req-computing-core-package-10")
+    def test_a_language_package_s_minimal_purl_carries_its_namespace_and_parses_back(self):
+        row = {"ecosystem": "maven", "distro": "none", "name": "org.example/foo", "version": "1.2"}
+        document = json.loads(build_cyclonedx([row]))
+        assert document["components"][0]["purl"] == "pkg:maven/org.example/foo@1.2"
+        again = parse_cyclonedx(build_cyclonedx([row]), host_id=HOST, verification=VERIFIED)
+        assert [(n.properties["distro"], n.properties["name"]) for n in again.nodes_of(PACKAGE)] == [("none", "org.example/foo")]
 
     def test_duplicate_package_keys_are_one_component_whatever_the_order(self):
         one = {"ecosystem": "apk", "name": "zlib", "version": "1", "purl": "pkg:apk/wolfi/zlib@1?arch=x86_64"}
@@ -158,7 +166,7 @@ class TestRoundTrip:
 
     def test_a_package_with_no_purl_comes_back_as_the_same_package_with_its_own_origin(self):
         """The minimal purl is added, and with no `upstream=` the source package is the package's own name."""
-        row = {"ecosystem": "apk", "name": "libssl3", "version": "3", "architecture": "", "cpe_candidates": []}
+        row = {"ecosystem": "apk", "distro": "wolfi", "name": "libssl3", "version": "3", "architecture": "", "cpe_candidates": []}
         again = parse_cyclonedx(build_cyclonedx([row]), host_id=HOST, verification=VERIFIED)
         assert [n.properties["name"] for n in again.nodes_of(PACKAGE)] == ["libssl3"]
         assert [n.properties["name"] for n in again.nodes_of("computing_core__source_package")] == ["libssl3"]

@@ -205,7 +205,7 @@ class TestAMatchNamesANodeTheParserMakes:
 
 def _fields(entity_type: str) -> tuple[str, ...]:
     return {
-        PACKAGE: ("ecosystem", "name", "version"),
+        PACKAGE: ("ecosystem", "distro", "name", "version"),
         LIBRARY: ("ecosystem", "name", "version"),
         OS: ("os_id", "version_id", "build_id"),
     }[entity_type]
@@ -256,7 +256,7 @@ class TestTheRealDocument:
         assert record.kev.catalog_version == "2026.10.16"
         assert record.record_updated_at == "2026-02-26T14:44:41.341Z"
         (match,) = [m for m in batch.matches_of("CVE-2025-15367") if m.component.name == "python-3.14"]
-        assert match.component.key == {"ecosystem": "apk", "name": "python-3.14", "version": "3.14.8_git20261001-r0"}
+        assert match.component.key == {"ecosystem": "apk", "distro": "wolfi", "name": "python-3.14", "version": "3.14.8_git20261001-r0"}
         assert (match.fixed_versions, match.fix_state) == (None, "unknown")
 
     @pytest.mark.spec("req-computing-core-sbom-vulns-5")
