@@ -39,6 +39,7 @@ class TestTheOutcomeMapsToTheTriState:
             "signer": "",
             "verification_note": check,
             "authenticated_source": "",
+            "authenticated_transport": "",
         }
 
     @pytest.mark.parametrize(
@@ -144,6 +145,7 @@ class TestARefusedDocumentIsStillRecorded:
             "signer": "",
             "verification_note": "subject-digest",
             "authenticated_source": "",
+            "authenticated_transport": "",
         }
 
     def test_not_observable_is_null_with_its_reason(self, corpus_bytes):
@@ -187,6 +189,7 @@ class TestARefusedDocumentIsStillRecorded:
             "signer": "",
             "verification_note": "subject-digest",
             "authenticated_source": "",
+            "authenticated_transport": "",
         }
         assert row.properties["content_digest"] == hashlib.sha256(body).hexdigest()
 

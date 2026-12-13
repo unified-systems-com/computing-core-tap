@@ -202,6 +202,7 @@ class TestTheRealDocument:
             "signer": "ci@example.org",
             "verification_note": "",
             "authenticated_source": "",
+            "authenticated_transport": "",
             "parse_status": "valid",
             "parse_note": "",
         }

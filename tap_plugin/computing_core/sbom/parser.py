@@ -492,6 +492,9 @@ def require_readable(verification: Verification) -> None:
         raise ValueError(
             f"a document whose verification is {verification.outcome!r} is not parsed; use record_document"
         )
+    from tap_plugin.computing_core.sbom.verification import require_transport_permitted
+
+    require_transport_permitted(verification)
 
 
 def parse_cyclonedx(
@@ -822,6 +825,7 @@ def parse_cyclonedx(
         duplicate_dependencies_collapsed=duplicate_dependencies,
         purl_conflicts=tuple(sorted(purl_conflicts)),
         notes=tuple(sorted(set(notes))),
+        authenticated_transport=verification.transport,
     )
     ordered_nodes = tuple(sorted(nodes.values(), key=lambda n: (n.entity_type, n.ref)))
     ordered_edges = tuple(sorted(edges.values(), key=lambda e: (e.edge_type, e.ref)))

@@ -14,6 +14,7 @@ Spec: specs/spec-computing-core-v0.md (req-computing-core-sbom-parse-10 and -11)
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from dataclasses import dataclass
 from typing import Any, Final
@@ -30,6 +31,44 @@ NOT_OBSERVABLE: Final[str] = "not-observable"
 #: to with an operator-provisioned credential, over verified TLS (req-computing-core-sbom-source-auth).
 SOURCE_AUTHENTICATED: Final[str] = "source-authenticated"
 OUTCOMES: Final[tuple[str, ...]] = (VERIFIED, REFUSED, NOT_OBSERVABLE, SOURCE_AUTHENTICATED)
+
+#: How a source-authenticated document's bytes travelled (req-computing-core-sbom-source-auth-8): over TLS with
+#: certificate verification on, or over plain http. The caller states it; computing_core decides what it allows.
+TLS_VERIFIED: Final[str] = "tls-verified"
+PLAINTEXT: Final[str] = "plaintext"
+TRANSPORTS: Final[tuple[str, ...]] = (TLS_VERIFIED, PLAINTEXT)
+
+#: The installation's switch for documents fetched over plain http (George, Q97, 2026-12-13): ``refuse`` or
+#: ``allow``. Unset is ``refuse``, the rule before the switch existed; any other value is an error at startup.
+PLAINTEXT_SOURCES_ENV: Final[str] = "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES"
+_PLAINTEXT_CHOICES: Final[dict[str, bool]] = {"refuse": False, "allow": True}
+
+
+class PlaintextSettingError(ValueError):
+    """``TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES`` holds something other than ``refuse`` or ``allow``."""
+
+
+def plaintext_sources_allowed() -> bool:
+    """Whether this installation parses a source-authenticated document fetched over plain http.
+
+    Read from the environment on every call, so a test or an operator change takes effect without a reload.
+    Unset is ``refuse``. An empty or any other value raises: a typo must not silently read as either answer.
+    """
+    value = os.environ.get(PLAINTEXT_SOURCES_ENV)
+    if value is None:
+        return False
+    if value not in _PLAINTEXT_CHOICES:
+        raise PlaintextSettingError(f"{PLAINTEXT_SOURCES_ENV} must be 'refuse' or 'allow', not {value!r}")
+    return _PLAINTEXT_CHOICES[value]
+
+
+def require_transport_permitted(verification: Verification) -> None:
+    """Refuse a source-authenticated document fetched over plain http unless the installation allows it."""
+    if verification.outcome == SOURCE_AUTHENTICATED and verification.transport == PLAINTEXT and not plaintext_sources_allowed():
+        raise ValueError(
+            f"a source-authenticated document fetched over plain http is refused by this installation; "
+            f"{PLAINTEXT_SOURCES_ENV}=allow permits it (req-computing-core-sbom-source-auth-9)"
+        )
 #: The outcomes whose document a parser may read.
 READABLE: Final[tuple[str, ...]] = (VERIFIED, SOURCE_AUTHENTICATED)
 
@@ -57,6 +96,8 @@ class Verification:
     """The verified signer's identity; only with ``verified``."""
     source: str = ""
     """The system the bytes were fetched from, in the caller's stable terms; required with, and only with, ``source-authenticated``."""
+    transport: str = ""
+    """How the bytes travelled: ``tls-verified`` or ``plaintext``; required with, and only with, ``source-authenticated``."""
 
     def __post_init__(self) -> None:
         if self.outcome not in OUTCOMES:
@@ -71,6 +112,10 @@ class Verification:
             raise ValueError("a source-authenticated document has no signer and no failing check")
         if self.outcome != SOURCE_AUTHENTICATED and self.source:
             raise ValueError("only a source-authenticated document records a source")
+        if self.outcome == SOURCE_AUTHENTICATED and self.transport not in TRANSPORTS:
+            raise ValueError(f"a source-authenticated document states its transport: one of {', '.join(TRANSPORTS)}")
+        if self.outcome != SOURCE_AUTHENTICATED and self.transport:
+            raise ValueError("only a source-authenticated document records a transport")
         if len(self.source) > SIGNER_MAX:
             raise ValueError(f"source is at most {SIGNER_MAX} characters")
         if self.outcome == REFUSED and not self.check.strip():
@@ -90,8 +135,14 @@ class Verification:
         return {VERIFIED: True, REFUSED: False, NOT_OBSERVABLE: None, SOURCE_AUTHENTICATED: None}[self.outcome]
 
     def document_fields(self) -> dict[str, Any]:
-        """The four ``sbom_document`` fields this outcome sets."""
-        return {"verified": self.verified, "signer": self.signer, "verification_note": self.check.strip(), "authenticated_source": self.source.strip()}
+        """The five ``sbom_document`` fields this outcome sets."""
+        return {
+            "verified": self.verified,
+            "signer": self.signer,
+            "verification_note": self.check.strip(),
+            "authenticated_source": self.source.strip(),
+            "authenticated_transport": self.transport,
+        }
 
 
 def record_document(
@@ -117,6 +168,9 @@ def record_document(
     _require_bytes(data, verification)
     if verification.outcome == VERIFIED:
         raise ValueError("a verified document is parsed with parse_cyclonedx, not only recorded")
+    # Recording a plaintext fetch as source-authenticated would claim what the installation refuses; such a
+    # document is recorded as not-observable by its caller instead (req-computing-core-sbom-source-auth-9).
+    require_transport_permitted(verification)
     note = f"recorded without parsing: {verification.outcome}" + (
         f" ({verification.check})" if verification.check else ""
     )
