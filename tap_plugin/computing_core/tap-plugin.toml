@@ -1,5 +1,5 @@
 manifest_version = "0"
-plugin_version = "0.16.0" # x-release-please-version
+plugin_version = "0.16.1" # x-release-please-version
 # 0.3.0: the first core release whose image still boots under FIPS on current Wolfi (tap#933 apk pins); v0.1.5 aborts at boot (no hashlib.md5).
 # 0.4.0: the first core release with the file store's tap_file and FILE_CONTENTS (tap#1228), which HELD_AS and the SBOM format record join to.
 # 0.4.3: the first core release with compound edges (unified-systems-com/tap PR 1268, req-grid-edge-compound): the
@@ -94,4 +94,4 @@ dimension = "grift/dimension.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "f6f4a63aef904428ca09afb14b7e9f82a3b233327c8bce6f7ea72a03eb5828f7"
+sha256 = "427b8e579d8ea1c1098993c5b3d4fde83379f080b70c2d47c9fa01cea8a55377"
