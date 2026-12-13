@@ -275,7 +275,6 @@ class SbomDocument(BaseModel):
         """Load a row and remember its stored transport, so a change to ``plaintext`` is seen (source-auth-9)."""
         instance = super().from_db(db, field_names, values, **kwargs)
         instance._stored_transport = instance.__dict__.get("authenticated_transport")
-        instance._stored_source = instance.__dict__.get("authenticated_source")
         return instance
 
     def validate(self) -> None:
@@ -298,21 +297,17 @@ class SbomDocument(BaseModel):
             raise ValidationError({"authenticated_transport": ["a source-authenticated document states its transport: tls-verified or plaintext."]})
         if not self.authenticated_source and self.authenticated_transport:
             raise ValidationError({"authenticated_transport": ["authenticated_transport is set only with authenticated_source."]})
-        # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: a row that comes
-        # to claim a plaintext source, by creation or by changing its transport, is refused where the installation
-        # refuses plaintext sources. A row already recorded as plaintext while the installation allowed it is not
-        # made unwritable by a later change of posture, but only while its claim (source and transport) is the one
-        # it was recorded with; a new source on it is a new claim.
-        unchanged_plaintext_claim = (
-            not self._state.adding
-            and getattr(self, "_stored_transport", None) == "plaintext"
-            and getattr(self, "_stored_source", None) == self.authenticated_source
-        )
-        if self.authenticated_transport == "plaintext" and not unchanged_plaintext_claim:
+        # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: where the
+        # installation refuses plaintext sources, no write is accepted that creates a plaintext row, changes a row
+        # to plaintext, or touches a row stored as plaintext. Such a row is read-only until the installation allows
+        # plaintext again or the grid is reloaded (George, Q100a, 2026-12-13).
+        stored_plaintext = not self._state.adding and getattr(self, "_stored_transport", None) == "plaintext"
+        if self.authenticated_transport == "plaintext" or stored_plaintext:
             from tap_plugin.computing_core.sbom.verification import PLAINTEXT_SOURCES_ENV, plaintext_sources_allowed
 
             if not plaintext_sources_allowed():
-                raise ValidationError({"authenticated_transport": [f"this installation refuses plaintext SBOM sources; {PLAINTEXT_SOURCES_ENV}=allow permits them."]})
+                what = "a row recorded from a plaintext source is read-only" if stored_plaintext else "plaintext SBOM sources are refused"
+                raise ValidationError({"authenticated_transport": [f"{what} on this installation; {PLAINTEXT_SOURCES_ENV}=allow permits them."]})
         self._validate_parse_outcome()
 
     def _validate_parse_outcome(self) -> None:

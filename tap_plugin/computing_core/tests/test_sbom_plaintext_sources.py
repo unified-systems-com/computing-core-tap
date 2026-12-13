@@ -165,7 +165,20 @@ class TestTheRow:
         assert not result.success and "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES" in str(result.errors)
 
     @pytest.mark.spec("req-computing-core-sbom-source-auth-9")
-    def test_a_row_recorded_as_plaintext_under_allow_stays_writable(self, setting):
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"generator": "syft 1.18.1"},
+            {"authenticated_source": '["another-scanner","acct"]'},
+            {"content_digest": "e1" * 32},
+            {"subject_digest": "sha256:" + "e2" * 32},
+            {"revision": 7},
+            {"authenticated_transport": "tls-verified"},
+        ],
+    )
+    def test_a_row_stored_as_plaintext_is_read_only_where_plaintext_is_refused(self, setting, change):
+        """George, Q100a (2026-12-13): no write to a stored plaintext row is accepted under refuse, whatever it
+        changes; computing-core-tap#145 review round 4 (Codex) found that content could otherwise be swapped."""
         from tap_grid.services import patch_node
 
         setting("allow")
@@ -174,7 +187,7 @@ class TestTheRow:
         )
         assert created.success
         setting("refuse")
-        assert patch_node(created.entity_id, {"generator": "syft 1.18.1"}).success
-        # Its claim is what stays: a new source on it is a new plaintext claim, and is refused.
-        changed = patch_node(created.entity_id, {"authenticated_source": '["another-scanner","acct"]'})
-        assert not changed.success and "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES" in str(changed.errors)
+        result = patch_node(created.entity_id, change)
+        assert not result.success and "read-only" in str(result.errors) and PLAINTEXT_SOURCES_ENV in str(result.errors)
+        setting("allow")
+        assert patch_node(created.entity_id, change).success
