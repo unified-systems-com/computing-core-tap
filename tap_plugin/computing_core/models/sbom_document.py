@@ -34,6 +34,8 @@ PLAIN_TEXT_PATTERN = r"^[^\x00-\x1f\x7f]*\Z"
 
 #: What parsing found (req-computing-core-file-format-record): ``valid``, ``invalid``, or null for not checked.
 PARSE_STATUSES = ("valid", "invalid")
+#: sbom.verification.TRANSPORTS, restated because the model module is imported by Django and the sbom package is not.
+AUTHENTICATED_TRANSPORTS = ("tls-verified", "plaintext")
 
 #: The largest value a ``PositiveIntegerField`` holds on PostgreSQL.
 MAX_COUNTER = 2_147_483_647
@@ -103,6 +105,7 @@ class SbomDocument(BaseModel):
         "verified": {"type": ["boolean", "null"]},
         "verification_note": {"type": "string", "maxLength": 255, "pattern": PLAIN_TEXT_PATTERN},
         "authenticated_source": {"type": "string", "maxLength": 512, "pattern": PLAIN_TEXT_PATTERN},
+        "authenticated_transport": {"type": "string", "enum": ["", *AUTHENTICATED_TRANSPORTS]},
         "parse_status": {"type": ["string", "null"], "enum": [*PARSE_STATUSES, None]},
         "parse_note": {"type": "string", "maxLength": 255, "pattern": PLAIN_TEXT_PATTERN},
     }
@@ -138,6 +141,7 @@ class SbomDocument(BaseModel):
             "validation": "jsonschema",
             "schema": {"type": "string", "maxLength": 512, "pattern": PLAIN_TEXT_PATTERN},
         },
+        "authenticated_transport": {"validation": "jsonschema", "schema": {"type": "string", "enum": ["", *AUTHENTICATED_TRANSPORTS]}},
         "parse_status": {"validation": "jsonschema", "schema": {"type": ["string", "null"], "enum": [*PARSE_STATUSES, None]}},
         "parse_note": {
             "validation": "jsonschema",
@@ -219,10 +223,22 @@ class SbomDocument(BaseModel):
         blank=True,
         default="",
         help_text=(
-            "For an unsigned document its caller fetched itself from a system it authenticated to, over verified TLS: "
+            "For an unsigned document its caller fetched itself from a system it authenticated to (over verified TLS, or "
+            "plain http where the installation allows it; authenticated_transport says which): "
             "that system, in the caller's stable terms. Non-empty only when verified is null and signer and "
             "verification_note are empty. Such a document was parsed and is never verified or current. "
             "Source: the ingesting collector's source-authenticated outcome."
+        ),
+    )
+
+    authenticated_transport = models.CharField(
+        max_length=16,
+        blank=True,
+        default="",
+        help_text=(
+            "How a source-authenticated document's bytes travelled: tls-verified, or plaintext where the "
+            "installation allows plain http (TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES=allow). Set exactly when "
+            "authenticated_source is; empty otherwise. Source: the ingesting collector's stated transport."
         ),
     )
 
@@ -254,6 +270,13 @@ class SbomDocument(BaseModel):
         if not isinstance(value, str) or not re.fullmatch(TIMESTAMP_PATTERN, value):
             raise ValidationError({"produced_at": ["produced_at must be an RFC 3339 date-time with a time zone."]})
 
+    @classmethod
+    def from_db(cls, db: Any, field_names: Any, values: Any, **kwargs: Any) -> SbomDocument:
+        """Load a row and remember its stored transport, so a change to ``plaintext`` is seen (source-auth-9)."""
+        instance = super().from_db(db, field_names, values, **kwargs)
+        instance._stored_transport = instance.__dict__.get("authenticated_transport")
+        return instance
+
     def validate(self) -> None:
         """``signer`` is non-empty only when ``verified`` is true (req-computing-core-sbom-document-3)."""
         if self.signer and self.verified is not True:
@@ -269,6 +292,22 @@ class SbomDocument(BaseModel):
             raise ValidationError({"authenticated_source": ["authenticated_source names the system the document was fetched from; whitespace is not a name."]})
         if self.authenticated_source and (self.verified is not None or self.signer or self.verification_note):
             raise ValidationError({"authenticated_source": ["authenticated_source may be set only when verified is null and signer and verification_note are empty."]})
+        # req-computing-core-sbom-source-auth-8: the transport is stated exactly when a source is.
+        if self.authenticated_source and self.authenticated_transport not in AUTHENTICATED_TRANSPORTS:
+            raise ValidationError({"authenticated_transport": ["a source-authenticated document states its transport: tls-verified or plaintext."]})
+        if not self.authenticated_source and self.authenticated_transport:
+            raise ValidationError({"authenticated_transport": ["authenticated_transport is set only with authenticated_source."]})
+        # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: where the
+        # installation refuses plaintext sources, no write is accepted that creates a plaintext row, changes a row
+        # to plaintext, or touches a row stored as plaintext. Such a row is read-only until the installation allows
+        # plaintext again or the grid is reloaded (George, Q100a, 2026-12-13).
+        stored_plaintext = not self._state.adding and getattr(self, "_stored_transport", None) == "plaintext"
+        if self.authenticated_transport == "plaintext" or stored_plaintext:
+            from tap_plugin.computing_core.sbom.verification import PLAINTEXT_SOURCES_ENV, plaintext_sources_allowed
+
+            if not plaintext_sources_allowed():
+                what = "a row recorded from a plaintext source is read-only" if stored_plaintext else "plaintext SBOM sources are refused"
+                raise ValidationError({"authenticated_transport": [f"{what} on this installation; {PLAINTEXT_SOURCES_ENV}=allow permits them."]})
         self._validate_parse_outcome()
 
     def _validate_parse_outcome(self) -> None:

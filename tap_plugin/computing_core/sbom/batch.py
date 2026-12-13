@@ -121,6 +121,9 @@ class SbomReport:
     """For a duplicated key with different purls: the key, the purl kept and the ones dropped."""
     notes: tuple[str, ...] = ()
     """Other values the parser left out, each with its reason (an architecture that is not one token, ...)."""
+    authenticated_transport: str = ""
+    """For a source-authenticated document, how its bytes travelled (``tls-verified`` or ``plaintext``), so the
+    caller can warn about a plaintext one; empty for a verified document (req-computing-core-sbom-source-auth-8)."""
 
 
 @dataclass(frozen=True)

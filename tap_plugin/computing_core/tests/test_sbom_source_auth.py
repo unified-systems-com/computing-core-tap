@@ -1,8 +1,9 @@
 """An unsigned SBOM from an authenticated source is parsed and never verified (req-computing-core-sbom-source-auth).
 
 The outcome is the caller's claim: it fetched the bytes itself, from a system it authenticated to
-with an operator-provisioned credential, over verified TLS. This module cannot see a transport;
-it pins what the outcome does once claimed.
+with an operator-provisioned credential. Since Q97 the caller also states the transport, and computing_core
+refuses a plaintext one unless the installation allows it (test_sbom_plaintext_sources.py); this module pins what
+the outcome does once claimed over verified TLS.
 """
 
 import hashlib
@@ -23,7 +24,7 @@ CORPUS = Path(__file__).resolve().parent / "corpus" / "tap-web-latest-arm64.cdx.
 HOST = str(uuid.UUID("01a13c38-4f5e-735c-9cf2-1f159f4282b6"))
 TYPE = "computing_core__sbom_document"
 SOURCE = '["https://anchore.example:8228/v2","acct"]'
-FROM_SOURCE = Verification(SOURCE_AUTHENTICATED, source=SOURCE)
+FROM_SOURCE = Verification(SOURCE_AUTHENTICATED, source=SOURCE, transport="tls-verified")
 SUBJECT = "sha256:" + "a" * 64
 SERIAL = "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"
 
@@ -41,7 +42,7 @@ def row(batch):
 class TestTheOutcome:
     def test_it_names_its_source_and_is_never_verified(self):
         assert FROM_SOURCE.verified is None
-        assert FROM_SOURCE.document_fields() == {"verified": None, "signer": "", "verification_note": "", "authenticated_source": SOURCE}
+        assert FROM_SOURCE.document_fields() == {"verified": None, "signer": "", "verification_note": "", "authenticated_source": SOURCE, "authenticated_transport": "tls-verified"}
 
     @pytest.mark.parametrize("source", ["", "   "])
     def test_a_source_is_required(self, source):
@@ -114,7 +115,7 @@ class TestTheRowIsStrict:
     DOCUMENT = {"content_digest": "ab" * 32, "format": "cyclonedx", "spec_version": "1.6", "serial_number": SERIAL, "revision": 1, "subject_digest": SUBJECT}
 
     def test_a_source_authenticated_row_is_accepted(self):
-        node = _create({**self.DOCUMENT, "verified": None, "authenticated_source": SOURCE})
+        node = _create({**self.DOCUMENT, "verified": None, "authenticated_source": SOURCE, "authenticated_transport": "tls-verified"})
         assert node.authenticated_source == SOURCE and node.verified is None
 
     @pytest.mark.parametrize(
@@ -146,7 +147,7 @@ class TestTheRowIsStrict:
             jsonschema.validate(instance.authenticated_source, schema)
 
     def test_it_is_never_current(self):
-        _create({**self.DOCUMENT, "revision": 5, "verified": None, "authenticated_source": SOURCE})
+        _create({**self.DOCUMENT, "revision": 5, "verified": None, "authenticated_source": SOURCE, "authenticated_transport": "tls-verified"})
         assert get_model_class(TYPE).current(SUBJECT, SERIAL) is None
         signed = _create({**self.DOCUMENT, "content_digest": "cd" * 32, "revision": 1, "verified": True, "signer": "ci"})
         assert get_model_class(TYPE).current(SUBJECT, SERIAL).pk == signed.pk

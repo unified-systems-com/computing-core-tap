@@ -14,6 +14,18 @@ RETIRED_ENTITY_TYPES: dict[str, str] = {
 }
 
 
+def check_plaintext_sources_setting() -> None:
+    """Read the plaintext-sources switch once at startup, so a bad value stops the process instead of reading as
+    either answer at the first document (req-computing-core-sbom-source-auth-9)."""
+    from django.core.exceptions import ImproperlyConfigured
+    from tap_plugin.computing_core.sbom.verification import PlaintextSettingError, plaintext_sources_allowed
+
+    try:
+        plaintext_sources_allowed()
+    except PlaintextSettingError as exc:
+        raise ImproperlyConfigured(str(exc)) from exc
+
+
 class ComputingCoreConfig(TapPluginConfig):
     def ready(self) -> None:
         super().ready()
@@ -21,3 +33,4 @@ class ComputingCoreConfig(TapPluginConfig):
 
         for slug, reason in RETIRED_ENTITY_TYPES.items():
             retire_entity_type(slug, reason)
+        check_plaintext_sources_setting()

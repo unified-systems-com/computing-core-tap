@@ -35,7 +35,7 @@ from tap_grid.services import create_edge
 
 SPEC = pytest.mark.spec
 VERIFIED = Verification("verified", signer="ci@example.org")
-SOURCE = Verification("source-authenticated", source="registry.example.org")
+SOURCE = Verification("source-authenticated", source="registry.example.org", transport="tls-verified")
 REFUSED = Verification("refused", check="signer-identity")
 UNOBSERVABLE = Verification("not-observable", check="no attestation")
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -156,7 +156,7 @@ class TestParseOutcomeIsStrict:
             ({"verified": True, "signer": "s", "parse_status": "valid"}, True),
             ({"verified": True, "signer": "s", "parse_status": "invalid", "parse_note": "bad"}, True),
             ({"verified": True, "signer": "s", "parse_status": None}, True),
-            ({"verified": None, "authenticated_source": "r", "parse_status": "valid"}, True),
+            ({"verified": None, "authenticated_source": "r", "authenticated_transport": "tls-verified", "parse_status": "valid"}, True),
             ({"verified": True, "signer": "s", "parse_status": "invalid"}, False),
             ({"verified": True, "signer": "s", "parse_status": "invalid", "parse_note": "   "}, False),
             ({"verified": True, "signer": "s", "parse_status": "valid", "parse_note": "x"}, False),
