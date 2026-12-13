@@ -290,6 +290,15 @@ class SbomDocument(BaseModel):
             raise ValidationError({"authenticated_transport": ["a source-authenticated document states its transport: tls-verified or plaintext."]})
         if not self.authenticated_source and self.authenticated_transport:
             raise ValidationError({"authenticated_transport": ["authenticated_transport is set only with authenticated_source."]})
+        # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: a new row
+        # claiming a plaintext source is refused where the installation refuses plaintext sources. A row recorded
+        # while the installation allowed it is not made unwritable by a later change of posture
+        # (computing-core-tap#145 review, Codex).
+        if self.authenticated_transport == "plaintext" and self._state.adding:
+            from tap_plugin.computing_core.sbom.verification import PLAINTEXT_SOURCES_ENV, plaintext_sources_allowed
+
+            if not plaintext_sources_allowed():
+                raise ValidationError({"authenticated_transport": [f"this installation refuses plaintext SBOM sources; {PLAINTEXT_SOURCES_ENV}=allow permits them."]})
         self._validate_parse_outcome()
 
     def _validate_parse_outcome(self) -> None:

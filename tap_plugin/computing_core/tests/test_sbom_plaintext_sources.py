@@ -123,7 +123,8 @@ class TestPlaintextIsTheInstallationsCall:
 @pytest.mark.django_db
 class TestTheRow:
     @pytest.mark.spec("req-computing-core-sbom-source-auth-8")
-    def test_a_source_needs_a_transport_and_a_transport_needs_a_source(self):
+    def test_a_source_needs_a_transport_and_a_transport_needs_a_source(self, setting):
+        setting("allow")
         base = {"content_digest": "cd" * 32}
         assert not create_node(TYPE, {**base, "authenticated_source": SOURCE}).success
         assert not create_node(
@@ -138,3 +139,13 @@ class TestTheRow:
                 "authenticated_transport": "plaintext",
             },
         ).success
+
+    @pytest.mark.spec("req-computing-core-sbom-source-auth-9")
+    @pytest.mark.parametrize("value", [None, "refuse"])
+    def test_no_write_path_creates_a_plaintext_row_where_it_is_refused(self, setting, value):
+        """computing-core-tap#145 review (Codex): the switch holds for the generic node service too."""
+        setting(value)
+        row = {"content_digest": "d0" * 32, "authenticated_source": SOURCE, "authenticated_transport": "plaintext"}
+        result = create_node(TYPE, row)
+        assert not result.success and "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES" in str(result.errors)
+        assert create_node(TYPE, {**row, "authenticated_transport": "tls-verified"}).success
