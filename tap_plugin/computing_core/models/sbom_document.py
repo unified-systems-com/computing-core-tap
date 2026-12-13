@@ -275,6 +275,7 @@ class SbomDocument(BaseModel):
         """Load a row and remember its stored transport, so a change to ``plaintext`` is seen (source-auth-9)."""
         instance = super().from_db(db, field_names, values, **kwargs)
         instance._stored_transport = instance.__dict__.get("authenticated_transport")
+        instance._stored_source = instance.__dict__.get("authenticated_source")
         return instance
 
     def validate(self) -> None:
@@ -300,8 +301,14 @@ class SbomDocument(BaseModel):
         # req-computing-core-sbom-source-auth-9 holds on every write path, not only the parser's: a row that comes
         # to claim a plaintext source, by creation or by changing its transport, is refused where the installation
         # refuses plaintext sources. A row already recorded as plaintext while the installation allowed it is not
-        # made unwritable by a later change of posture (computing-core-tap#145 review rounds 1 and 2, Codex).
-        if self.authenticated_transport == "plaintext" and (self._state.adding or getattr(self, "_stored_transport", None) != "plaintext"):
+        # made unwritable by a later change of posture, but only while its claim (source and transport) is the one
+        # it was recorded with; a new source on it is a new claim.
+        unchanged_plaintext_claim = (
+            not self._state.adding
+            and getattr(self, "_stored_transport", None) == "plaintext"
+            and getattr(self, "_stored_source", None) == self.authenticated_source
+        )
+        if self.authenticated_transport == "plaintext" and not unchanged_plaintext_claim:
             from tap_plugin.computing_core.sbom.verification import PLAINTEXT_SOURCES_ENV, plaintext_sources_allowed
 
             if not plaintext_sources_allowed():

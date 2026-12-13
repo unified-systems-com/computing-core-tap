@@ -175,3 +175,6 @@ class TestTheRow:
         assert created.success
         setting("refuse")
         assert patch_node(created.entity_id, {"generator": "syft 1.18.1"}).success
+        # Its claim is what stays: a new source on it is a new plaintext claim, and is refused.
+        changed = patch_node(created.entity_id, {"authenticated_source": '["another-scanner","acct"]'})
+        assert not changed.success and "TAP_COMPUTING_CORE_SBOM_PLAINTEXT_SOURCES" in str(changed.errors)
