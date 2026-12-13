@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.16.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.15.0...v0.16.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* every writer of computing_core__source_package must send distro. Today only computing_core's own SBOM parser writes it.
+
+### Features
+
+* key a source package by the distribution that built it ([91dd745](https://github.com/unified-systems-com/computing-core-tap/commit/91dd745dd5742ed292b5f9f9ba910db6b9e1b886))
+
+
+### Bug Fixes
+
+* a row stored as plaintext is read-only while the installation refuses plaintext ([7b25907](https://github.com/unified-systems-com/computing-core-tap/commit/7b25907dc275786869446af1e43bddc1e980c6b3))
+
+
+### Documentation
+
+* state source_package's distro rule plainly, and fix a stale criterion reference ([3f2d5cd](https://github.com/unified-systems-com/computing-core-tap/commit/3f2d5cd1d9ccc1b49dc625a157fc7372536fe3df))
+
 ## [0.15.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.14.2...v0.15.0) (2026-12-13)
 
 
