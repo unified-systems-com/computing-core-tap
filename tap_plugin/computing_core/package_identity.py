@@ -92,6 +92,11 @@ def from_purl(purl: str, ecosystem: str, component_name: str, distro_fallback: s
     _, namespace, purl_name, qualifiers = _segments(purl)
     release = qualifiers.get("distro") or None
     if ecosystem in DISTRO_PURL_TYPES:
+        # The purl specification gives these types one namespace segment, the distribution. More than one is not a
+        # shape this rule can key without dropping part of it, so it is refused, never collapsed onto the first
+        # (computing-core-tap#142 review, Codex).
+        if len(namespace) > 1:
+            return PurlIdentity(problem=f"a {ecosystem} purl whose namespace has more than one segment")
         distro = (namespace[0] if namespace else distro_fallback).lower()
         if not distro:
             return PurlIdentity(

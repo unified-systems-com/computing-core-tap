@@ -155,6 +155,21 @@ class TestParser:
         assert any("package identity" in reason for reason in batch.report.skipped_components)
 
     @pytest.mark.spec("req-computing-core-package-10")
+    def test_a_distribution_namespace_of_two_segments_is_refused_not_collapsed(self):
+        """computing-core-tap#142 review (Codex): vendor-a and vendor-b must not both become (deb, debian, curl, 8)."""
+        components = [
+            _lib("curl", "8", ref="a", purl="pkg:deb/debian/vendor-a/curl@8"),
+            _lib("curl", "8", ref="b", purl="pkg:deb/debian/vendor-b/curl@8"),
+            _lib("wget", "1", ref="c", purl="pkg:deb/debian/wget@1"),
+        ]
+        batch = parse_cyclonedx(_doc(components), host_id=HOST, verification=VERIFIED)
+        assert [n.properties["name"] for n in batch.nodes_of(PACKAGE)] == ["wget"]
+        assert (
+            batch.report.skipped_components["package identity: a deb purl whose namespace has more than one segment"]
+            == 2
+        )
+
+    @pytest.mark.spec("req-computing-core-package-10")
     def test_two_operating_systems_state_no_one_distribution(self):
         systems = [
             {"type": "operating-system", "bom-ref": f"os{i}", "name": name, "version": "1"}
