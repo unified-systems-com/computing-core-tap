@@ -1,0 +1,22 @@
+{
+  "slug": "INDEXES_PLATFORM_IMAGE__computing_core",
+  "name": "Indexes Platform Image",
+  "description": "This image index (a multi-platform manifest list, an image host of host type oci-digest keyed by the index digest) lists this platform image's manifest (an image host keyed by its own digest). Written by an observer that holds evidence of the listing (Anchore's parent_digest on the image it analyzed; later, a registry or index reader), never inferred. An equal digest is the same host node and needs no edge. A reference, not containment: a platform image outlives any one index, and several indexes may list it. A runtime reports the index digest it pulled while scanners report findings on the platform image, so this edge is how what runs an index reaches the findings on its platform images.",
+  "sources": [
+    "computing_core__host"
+  ],
+  "targets": [
+    "computing_core__host"
+  ],
+  "identity": {
+    "discriminators": []
+  },
+  "property_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "default_dimensions": {
+    "tap.computing": "runtime"
+  }
+}
