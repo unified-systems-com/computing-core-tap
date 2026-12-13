@@ -38,6 +38,7 @@ Networking is an especially important part of this layer. v0 should model the st
 | req-computing-core-host-group | [Host Group Modeling](#host-group-modeling) | Implemented | `host_group`: a named set of hosts, keyed `(tap.computing.host_group_type, stable_id)`; open group type, each named and documented by the plugin that writes it; `MEMBER_OF_HOST_GROUP` host -> group, a reference |
 | req-computing-core-image-facts | [Container Image Facts](#container-image-facts) | Implemented | Architecture on any host, and size, layer count and build time on an image host; nullable, outside the key |
 | req-computing-core-image-tag | [Image Tag Modeling](#image-tag-modeling) | Implemented | `image_tag`: a registry, repository and tag name that points at image hosts through `TAGS_IMAGE`; a short Docker Hub reference is expanded so every writer's tags join |
+| req-computing-core-image-index | [Image Index Modeling](#image-index-modeling) | Implemented | `INDEXES_PLATFORM_IMAGE`: an image index (multi-platform manifest list) lists a platform image; image host to image host, a reference, written only from evidence |
 | req-computing-core-kubernetes | [Kubernetes Runtime Placement](#kubernetes-runtime-placement) | In Development | First cut: `kubernetes_cluster` keyed `(tap.computing.kubernetes_cluster_type, stable_id)`; `kubernetes_namespace`, `kubernetes_pod` and `kubernetes_node` keyed by uid; `kubernetes_container` keyed `(pod_uid, name)`; six edges; a node's machine is a `host` under a new host type |
 | req-computing-core-os-accounts | [OS Accounts And Groups](#os-accounts-and-groups) | Implemented | `os_user` / `os_group` live in one host's account database, keyed to it; `user` retired |
 | req-computing-core-package | [Package Modeling](#package-modeling) | Implemented | `package`: one release of an apk/deb/rpm/pypi/npm package, keyed `(ecosystem, distro, name, version)`; `distro` is the building distribution, or `none` for a language ecosystem |
@@ -538,6 +539,34 @@ A host's memberships in host groups are `MEMBER_OF_HOST_GROUP` references, decla
 #### Not Yet Built
 
 These are from #8 and stay open there: `OWNS_HOST` (it was drawn from the retired `user`, so it would now come from `identity_core__human`, which is a cross-plugin question), `HOLDS_PRIVATE_KEY` (`host` -> `private_key`), and `KEY_PAIR`. Collectors must also avoid the node explosion #8 warns about: a hosted runner is one `host` per label set, not one per job.
+
+### Image Index Modeling
+----
+RID: `req-computing-core-image-index`
+
+Status: `Implemented`
+
+A multi-platform image is published as an image index (an OCI image index or a Docker manifest list): one digest that lists a manifest per platform, each with its own digest. A runtime pulls by the index digest and reports it as the image it runs; a scanner analyzes one platform image and reports its findings on the platform digest. Both are image hosts (host type `oci-digest`, keyed by digest), but different nodes, so without a link the path from what runs to what was found on it stops at the index (ANCHORE-2, George's field report, 2026-12-13). George ruled D2 the same day: an equal digest is the same image and needs nothing; an index-to-platform link needs evidence, and it is a neutral computing_core edge that every reader can follow.
+
+#### Implementation
+
+**One edge.** `INDEXES_PLATFORM_IMAGE__computing_core`: `<host: the index> INDEXES_PLATFORM_IMAGE <host: the platform image>`. The index lists that platform image's manifest.
+
+- **Written only from evidence.** The writer is whoever holds the listing: today Anchore, from the `parent_digest` it reports on an image it analyzed; later a registry or index reader. Nothing infers the link from names, tags or timing.
+- **An equal digest needs no edge.** Two observers that report the same digest already write one host node.
+- **A reference, not containment.** A platform image outlives any one index, and several indexes (two tags' manifest lists, a rebuilt index) may list it. Retiring either end leaves the other; the edge ends with either.
+- **No properties yet.** The platform (os, architecture, variant) is a fact about the listing, but the first writer does not observe it; a property is added when a source fills it.
+- Both ends are declared as `host`; the grid cannot require a host type of an edge's end (as for `TAGS_IMAGE` and `RUNS_IMAGE`), so a writer draws it between image hosts only.
+
+**How a reader follows it.** What runs an image reaches it by `RUNS_IMAGE`; findings sit on the image host they were found on. Where the image run is an index, the reader also follows `INDEXES_PLATFORM_IMAGE` from that index to its platform images, to reach the findings on them.
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-computing-core-image-index-1 | Indexes Platform Image | Implemented | `INDEXES_PLATFORM_IMAGE` connects a `host` to a `host`, takes no property, and is refused between other types. | `tests/test_image_index.py` |
+| req-computing-core-image-index-2 | Many To Many | Implemented | One index may list several platform images, and one platform image may be listed by several indexes. | `tests/test_image_index.py` |
+| req-computing-core-image-index-3 | Neither End Contains The Other | Implemented | Retiring the index with `cascade="contained"` leaves its platform images live, and retiring a platform image leaves the index live. | `tests/test_image_index.py` |
 
 ### Host Group Modeling
 ----

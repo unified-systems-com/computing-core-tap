@@ -103,6 +103,9 @@ class Host(BaseModel):
             "nodes": [{"type": "computing_core__application_flow"}],
             "edges": [{"type": "APPLICATION_FLOW_SOURCE__computing_core"}],
         },
+        # An image index lists its platform images: host to host, a reference, never containment
+        # (req-computing-core-image-index-1).
+        {"nodes": [{"type": "computing_core__host"}], "edges": [{"type": "INDEXES_PLATFORM_IMAGE__computing_core"}]},
         # A host may be a member of host groups: a reference, never containment, so it is not in
         # CONTAINMENT_EDGES (req-computing-core-host-group-4).
         {
@@ -114,6 +117,8 @@ class Host(BaseModel):
     INBOUND_EDGES: ClassVar[list[dict[str, Any]]] = [
         # A tag in a registry points at an image host; a reference.
         {"nodes": [{"type": "computing_core__image_tag"}], "edges": [{"type": "TAGS_IMAGE__computing_core"}]},
+        # An image index lists this platform image; a reference.
+        {"nodes": [{"type": "computing_core__host"}], "edges": [{"type": "INDEXES_PLATFORM_IMAGE__computing_core"}]},
         {
             "nodes": [{"type": "computing_core__sbom_document"}],
             "edges": [{"type": "DESCRIBES_HOST__computing_core"}],
