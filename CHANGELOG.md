@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.14.2...v0.15.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* every writer of computing_core__package must send distro (and a language package's namespaced name); a package without it is refused. Grids holding packages are reloaded. Writers to update: anchore, tenable, qualys first.
+
+### Features
+
+* key a package by its distribution, and a language package's name by its namespace ([f0e89fe](https://github.com/unified-systems-com/computing-core-tap/commit/f0e89fe1b833c754358b1cedb6fd8694af8be536))
+
+
+### Bug Fixes
+
+* refuse a distribution purl whose namespace has more than one segment ([94ed1b9](https://github.com/unified-systems-com/computing-core-tap/commit/94ed1b9fc47a17281202b86b945ad089b7d66069))
+
 ## [0.14.2](https://github.com/unified-systems-com/computing-core-tap/compare/v0.14.1...v0.14.2) (2026-12-11)
 
 
