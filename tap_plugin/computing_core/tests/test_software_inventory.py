@@ -32,7 +32,7 @@ LIBRARY = {
     "source_kind": "self-built",
     "path": "/usr/lib/ossl-modules/fips.so",
 }
-SOURCE_PACKAGE = {"ecosystem": "apk", "name": "glibc", "version": "2.44-r6"}
+SOURCE_PACKAGE = {"ecosystem": "apk", "distro": "wolfi", "name": "glibc", "version": "2.44-r6"}
 SBOM_DOCUMENT = {"content_digest": "ab" * 32}
 WOLFI = {"os_id": "wolfi", "version_id": "20230201", "build_id": "sha256:" + "a" * 64, "rolling": True}
 PROVIDER = {
@@ -161,10 +161,10 @@ class TestSourcePackage:
     def test_create_and_display(self):
         node = _create("computing_core__source_package", SOURCE_PACKAGE)
         node.entity.refresh_from_db()
-        assert node.entity.name == "glibc 2.44-r6"
+        assert node.entity.name == "glibc 2.44-r6 (wolfi)"
         assert dimension_view(node.entity).get("tap.computing") == "runtime"
 
-    @pytest.mark.parametrize("missing", ["ecosystem", "name", "version"])
+    @pytest.mark.parametrize("missing", ["ecosystem", "distro", "name", "version"])
     def test_key_fields_required(self, missing):
         payload = {k: v for k, v in SOURCE_PACKAGE.items() if k != missing}
         assert not create_node("computing_core__source_package", payload).success
@@ -172,9 +172,16 @@ class TestSourcePackage:
     def test_found_again_by_ecosystem_name_and_version(self):
         node = _create("computing_core__source_package", SOURCE_PACKAGE)
         model = get_model_class("computing_core__source_package")
-        assert model.find_existing(ecosystem="apk", name="glibc", version="2.44-r6").pk == node.pk
-        assert model.find_existing(ecosystem="apk", name="glibc", version="2.44-r7") is None
-        assert model.find_existing(ecosystem="deb", name="glibc", version="2.44-r6") is None
+        assert model.find_existing(ecosystem="apk", distro="wolfi", name="glibc", version="2.44-r6").pk == node.pk
+        assert model.find_existing(ecosystem="apk", distro="wolfi", name="glibc", version="2.44-r7") is None
+        assert model.find_existing(ecosystem="deb", distro="wolfi", name="glibc", version="2.44-r6") is None
+        assert model.find_existing(ecosystem="apk", distro="alpine", name="glibc", version="2.44-r6") is None
+
+    @pytest.mark.spec("req-computing-core-source-package-5")
+    def test_distro_follows_package_s_rule(self):
+        assert not create_node("computing_core__source_package", {**SOURCE_PACKAGE, "distro": "none"}).success
+        assert not create_node("computing_core__source_package", {**SOURCE_PACKAGE, "distro": ""}).success
+        assert create_node("computing_core__source_package", {**SOURCE_PACKAGE, "distro": "alpine"}).success
 
     def test_ecosystem_is_a_purl_type(self):
         assert create_node("computing_core__source_package", {**SOURCE_PACKAGE, "ecosystem": "deb"}).success
@@ -184,13 +191,13 @@ class TestSourcePackage:
     def test_it_holds_the_key_and_nothing_else(self):
         """purl, cpe, license and architecture are facts about an installed binary; they stay on `package`."""
         own = {f.name for f in get_model_class("computing_core__source_package")._meta.concrete_fields}
-        assert {"ecosystem", "name", "version"} <= own
+        assert {"ecosystem", "distro", "name", "version"} <= own
         assert not own & {"purl", "cpe", "license", "architecture", "source_document"}
 
     def test_a_package_and_its_source_package_are_two_nodes(self):
         """An origin that is the package itself (47 of 101 in the tap-web image) is still two nodes."""
         pkg = _create("computing_core__package", {"ecosystem": "apk", "distro": "wolfi", "name": "zlib", "version": "1.3.1-r5"})
-        src = _create("computing_core__source_package", {"ecosystem": "apk", "name": "zlib", "version": "1.3.1-r5"})
+        src = _create("computing_core__source_package", {"ecosystem": "apk", "distro": "wolfi", "name": "zlib", "version": "1.3.1-r5"})
         assert pkg.entity.entity_type != src.entity.entity_type
         assert pkg.entity_id != src.entity_id
 

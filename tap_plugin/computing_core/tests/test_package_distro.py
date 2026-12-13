@@ -195,3 +195,28 @@ class TestRules:
 
     def test_a_purl_with_no_scheme_states_nothing(self):
         assert identity.from_purl("deb/debian/curl@8", "deb", "curl").problem
+
+
+class TestSourcePackageDistro:
+    """George, Q99 (2026-12-13): a source package is keyed by the distribution that built it, like its binaries."""
+
+    @pytest.mark.spec("req-computing-core-source-package-5")
+    def test_a_source_package_takes_its_binary_s_distribution(self):
+        components = [
+            _lib("libssl3", "3.0.11-1", ref="a", purl="pkg:apk/wolfi/libssl3@3.0.11-1?upstream=openssl"),
+            _lib("libssl3", "3.0.11-1", ref="b", purl="pkg:apk/alpine/libssl3@3.0.11-1?upstream=openssl"),
+        ]
+        batch = parse_cyclonedx(_doc(components), host_id=HOST, verification=VERIFIED)
+        sources = sorted(
+            (n.properties["distro"], n.properties["name"]) for n in batch.nodes_of("computing_core__source_package")
+        )
+        assert sources == [("alpine", "openssl"), ("wolfi", "openssl")]
+
+    @pytest.mark.spec("req-computing-core-source-package-5")
+    def test_the_key_is_ecosystem_distro_name_and_version(self):
+        assert get_model_class("computing_core__source_package").NATURAL_KEY == (
+            "ecosystem",
+            "distro",
+            "name",
+            "version",
+        )

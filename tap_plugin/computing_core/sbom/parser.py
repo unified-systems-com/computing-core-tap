@@ -581,7 +581,7 @@ def parse_cyclonedx(
 
     # packages, and the source package each apk or rpm package is built from
     package_labels: dict[tuple[str, ...], str] = {}
-    source_labels: dict[tuple[str, str, str], str] = {}
+    source_labels: dict[tuple[str, ...], str] = {}
     for key in sorted(packages):
         component = pick(packages[key], key)
         ecosystem, distro, name, version = key
@@ -619,7 +619,7 @@ def parse_cyclonedx(
                 "source_document": "sbom",
             },
         )
-        source_key: tuple[str, str, str] | None = None
+        source_key: tuple[str, ...] | None = None
         if ecosystem == "apk":
             origin = name
             for where, stated in (
@@ -632,9 +632,9 @@ def parse_cyclonedx(
                     origin = stated
                     break
                 notes.append(f"{who}: {where} {_clip(stated)} is not a package name; the next source is used")
-            source_key = (ecosystem, origin, version)
+            source_key = (ecosystem, distro, origin, version)
         elif ecosystem == "rpm":
-            source_key = _source_rpm_key(
+            rpm_key = _source_rpm_key(
                 (
                     ("purl upstream qualifier", _text(qualifiers.get("upstream"))),
                     ("syft:metadata:sourceRpm", _text(props.get("syft:metadata:sourceRpm"))),
@@ -642,10 +642,17 @@ def parse_cyclonedx(
                 who,
                 notes,
             )
+            # The source is built by the same distribution as its binary (req-computing-core-source-package-5).
+            source_key = (rpm_key[0], distro, rpm_key[1], rpm_key[2]) if rpm_key is not None else None
         if source_key is not None:
             if source_key not in source_labels:
-                source_ecosystem, source_name, source_version = source_key
-                source_properties = {"ecosystem": source_ecosystem, "name": source_name, "version": source_version}
+                source_ecosystem, source_distro, source_name, source_version = source_key
+                source_properties = {
+                    "ecosystem": source_ecosystem,
+                    "distro": source_distro,
+                    "name": source_name,
+                    "version": source_version,
+                }
                 source_labels[source_key] = _label(SOURCE_PACKAGE, source_properties)
                 nodes[source_labels[source_key]] = NodeRow(
                     ref=source_labels[source_key],
