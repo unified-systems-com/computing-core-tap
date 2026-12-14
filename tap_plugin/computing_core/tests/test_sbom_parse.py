@@ -502,10 +502,21 @@ class TestUnreadableIsRefusedNotEmpty:
             with pytest.raises(SbomParseError):
                 parse_cyclonedx(body, host_id=HOST, verification=VERIFIED)
 
-    def test_the_real_size_cap_is_8_mib_and_a_body_one_byte_over_is_refused_unparsed(self):
-        assert parser_module.MAX_BYTES == 8 * 1024 * 1024
-        with pytest.raises(SbomParseError, match=r"8388608-byte size cap"):
+    def test_the_real_size_cap_is_32_mib_and_a_body_one_byte_over_is_refused_unparsed(self):
+        assert parser_module.MAX_BYTES == 32 * 1024 * 1024
+        with pytest.raises(SbomParseError, match=r"33554432-byte size cap"):
             parse_cyclonedx(b" " * (parser_module.MAX_BYTES + 1), host_id=HOST, verification=VERIFIED)
+
+    def test_a_body_exactly_at_the_real_size_cap_is_parsed(self, corpus_bytes: bytes):
+        """The cap is inclusive: a real document padded to exactly MAX_BYTES parses (Q120a)."""
+        body = corpus_bytes + b" " * (parser_module.MAX_BYTES - len(corpus_bytes))
+        assert len(body) == parser_module.MAX_BYTES
+        assert parse_cyclonedx(body, host_id=HOST, verification=VERIFIED).nodes
+
+    def test_a_body_over_the_old_8_mib_cap_is_no_longer_refused_for_size(self, corpus_bytes: bytes):
+        """The field's 11-15 MB documents were refused at 8 MiB; one of that size now parses."""
+        body = corpus_bytes + b" " * (15 * 1024 * 1024 - len(corpus_bytes))
+        assert parse_cyclonedx(body, host_id=HOST, verification=VERIFIED).nodes
 
     def test_a_body_over_the_size_cap_is_refused_naming_the_cap(self, monkeypatch, corpus_bytes: bytes):
         monkeypatch.setattr(parser_module, "MAX_BYTES", 1000)
