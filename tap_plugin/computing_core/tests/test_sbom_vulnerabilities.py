@@ -519,7 +519,7 @@ class TestUnreadableIsRefusedNotEmpty:
     @pytest.mark.spec("req-computing-core-sbom-vulns-11")
     def test_a_body_over_the_size_cap_raises(self):
         with pytest.raises(SbomParseError, match="size cap"):
-            _read(b" " * (8 * 1024 * 1024 + 1))
+            _read(b" " * (32 * 1024 * 1024 + 1))
 
     @pytest.mark.spec("req-computing-core-sbom-vulns-11")
     def test_more_entries_than_the_cap_raises(self, monkeypatch):

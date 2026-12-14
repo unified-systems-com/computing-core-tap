@@ -43,11 +43,14 @@ if TYPE_CHECKING:
 
 from tap_grid.natural_key import identity_lock_key
 
-#: Largest document accepted, in bytes. A document over it is refused, not truncated. The tap-web
-#: SBOM, 192 components, is about 0.6 MB; 8 MiB is 13 times that, which covers an image with
-#: thousands of packages. The cap is what bounds the cost of the parse itself: ``json.loads``
-#: builds the whole tree before anything can be counted (30 MB of ``{},`` took 6 s and 1.36 GB).
-MAX_BYTES: Final[int] = 8 * 1024 * 1024
+#: Largest document accepted, in bytes. A document over it is refused, not truncated. 32 MiB is
+#: about twice the largest real document seen in the field (11-15 MB syft CycloneDX). Measured
+#: 2026-12-14 on syft-shaped CycloneDX, cost grows linearly with size: 8 MiB 2.5 s / +88 MiB,
+#: 15 MiB 4.7 s / +171 MiB, so about 10 s / +350 MiB at the cap. The cap is what bounds the cost
+#: of the parse itself: ``json.loads`` builds the whole tree before anything can be counted, and a
+#: hostile shape costs more (30 MB of ``{},`` took 6 s and 1.36 GB, 2026-10-15). George Q120a
+#: 2026-12-14 (was 8 MiB).
+MAX_BYTES: Final[int] = 32 * 1024 * 1024
 #: Deepest JSON nesting accepted. Real CycloneDX is under 10; 64 leaves room for nested components.
 MAX_DEPTH: Final[int] = 64
 #: Most components accepted, nested ones included.
