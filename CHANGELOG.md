@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.2](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.1...v0.16.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* raise the CycloneDX size cap from 8 MiB to 32 MiB ([8eaf7a8](https://github.com/unified-systems-com/computing-core-tap/commit/8eaf7a8a035e0b57358fb9cbb81e5c8c0159308e))
+* raise the CycloneDX size cap from 8 MiB to 32 MiB ([6075fe7](https://github.com/unified-systems-com/computing-core-tap/commit/6075fe77045c3cf716d097602456e0cafad3b82d))
+
 ## [0.16.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.0...v0.16.1) (2026-12-13)
 
 
