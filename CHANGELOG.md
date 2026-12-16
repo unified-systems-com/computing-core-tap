@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.3](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.2...v0.16.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* raise the tap floor to v0.8.0 (tap[#1760](https://github.com/unified-systems-com/computing-core-tap/issues/1760)) ([1ce8577](https://github.com/unified-systems-com/computing-core-tap/commit/1ce8577bb47fad12b48e1979a57bba7b01549808))
+* raise the tap floor to v0.8.0 (tap[#1760](https://github.com/unified-systems-com/computing-core-tap/issues/1760)) ([fff256b](https://github.com/unified-systems-com/computing-core-tap/commit/fff256b8b0865a164bfe3058ad0dc64fdc883170))
+
 ## [0.16.2](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.1...v0.16.2) (2026-12-14)
 
 
