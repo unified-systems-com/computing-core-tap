@@ -25,9 +25,9 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    # Pinned to unified-systems-com/tap v0.7.1 (9556e3670b1bc90351bae0b89fd4bb5f6fc2e831), this plugin's requires_tap
+    # Pinned to unified-systems-com/tap v0.8.0 (a2ed6c6a1fb2dd623dc4b9db98be9eb0a1095b67), this plugin's requires_tap
     # floor (tap#1760); plugin-ci's harness is the floor and runs `makemigrations --check`
     # over the plugin's models. Move this pin on purpose, with the floor.
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@9556e3670b1bc90351bae0b89fd4bb5f6fc2e831
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@a2ed6c6a1fb2dd623dc4b9db98be9eb0a1095b67
     with:
       plugin_slug: computing_core
