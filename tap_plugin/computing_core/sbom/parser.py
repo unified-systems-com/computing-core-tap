@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import unquote
 
+from tap_plugin.computing_core.operating_system_identity import OPERATING_SYSTEM_VERSION_UNKNOWN
 from tap_plugin.computing_core.package_identity import from_purl
 from tap_plugin.computing_core.sbom.batch import (
     EdgeRow,
@@ -442,6 +443,10 @@ def classify_component(component: Mapping[str, Any], notes: list[str], distro_fa
                 "",
                 skip=f"operating system id longer than {LIMITS['os_id']} or version longer than {LIMITS['version_id']}",
             )
+        if OPERATING_SYSTEM_VERSION_UNKNOWN in (version, props.get("syft:distro:versionID")):
+            # The reserved "not told" value is a writer's statement, never a release a document reports (-7). Either
+            # field carrying it refuses the component, so a second field cannot launder it.
+            return ComponentClass("", skip="operating system version is the reserved unknown value")
         return ComponentClass("os", key)
     if purl_type in PACKAGE_PURL_TYPES:
         # Distribution and, for a language ecosystem, the namespace in the name (req-computing-core-package-9, -10).
