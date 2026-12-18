@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.4](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.3...v0.16.4) (2026-12-18)
+
+
+### Features
+
+* a reserved version_id for an operating system whose version is unknown ([3727769](https://github.com/unified-systems-com/computing-core-tap/commit/3727769124b316660bb5447dd26b3aa55c0dc33c))
+* a reserved version_id for an operating system whose version is unknown ([92856b1](https://github.com/unified-systems-com/computing-core-tap/commit/92856b1a0f349eeb194e8121c78b7c5a99985ebd))
+
+
+### Bug Fixes
+
+* refuse the reserved OS version in either field ([637e45a](https://github.com/unified-systems-com/computing-core-tap/commit/637e45a20668e3f6ceb2ba09c2eafb65e60e7c00))
+
 ## [0.16.3](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.2...v0.16.3) (2026-12-16)
 
 
