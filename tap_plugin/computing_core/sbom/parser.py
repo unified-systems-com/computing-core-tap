@@ -443,8 +443,9 @@ def classify_component(component: Mapping[str, Any], notes: list[str], distro_fa
                 "",
                 skip=f"operating system id longer than {LIMITS['os_id']} or version longer than {LIMITS['version_id']}",
             )
-        if key[1] == OPERATING_SYSTEM_VERSION_UNKNOWN:
-            # The reserved "not told" value is a writer's statement, never a release a document reports (-7).
+        if OPERATING_SYSTEM_VERSION_UNKNOWN in (version, props.get("syft:distro:versionID")):
+            # The reserved "not told" value is a writer's statement, never a release a document reports (-7). Either
+            # field carrying it refuses the component, so a second field cannot launder it.
             return ComponentClass("", skip="operating system version is the reserved unknown value")
         return ComponentClass("os", key)
     if purl_type in PACKAGE_PURL_TYPES:

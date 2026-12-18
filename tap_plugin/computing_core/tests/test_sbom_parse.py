@@ -813,6 +813,12 @@ class TestValuesNeverExceedTheModelColumns:
                 "version": "9.3",
                 "properties": [{"name": "syft:distro:versionID", "value": "(unknown)"}],
             },
+            {
+                "type": "operating-system",
+                "name": "rhel",
+                "version": "(unknown)",
+                "properties": [{"name": "syft:distro:versionID", "value": "9.3"}],
+            },
         ],
     )
     def test_a_document_naming_the_reserved_unknown_version_is_skipped_and_counted(self, system):
