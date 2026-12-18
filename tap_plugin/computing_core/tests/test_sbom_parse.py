@@ -802,6 +802,24 @@ class TestValuesNeverExceedTheModelColumns:
         assert sum(batch.report.skipped_components.values()) == 1
         assert batch.nodes_of(OS) == ()
 
+    @pytest.mark.spec("req-computing-core-operating-system-7")
+    @pytest.mark.parametrize(
+        "system",
+        [
+            {"type": "operating-system", "name": "rhel", "version": "(unknown)"},
+            {
+                "type": "operating-system",
+                "name": "rhel",
+                "version": "9.3",
+                "properties": [{"name": "syft:distro:versionID", "value": "(unknown)"}],
+            },
+        ],
+    )
+    def test_a_document_naming_the_reserved_unknown_version_is_skipped_and_counted(self, system):
+        batch = parse_cyclonedx(_doc([_comp(), system]), host_id=HOST, verification=VERIFIED)
+        assert batch.report.skipped_components == {"operating system version is the reserved unknown value": 1}
+        assert batch.nodes_of(OS) == ()
+
     def test_the_widest_values_that_fit_are_kept(self):
         component = _comp("n" * 255, "v" * 128, purl="pkg:apk/wolfi/x@1?arch=" + "a" * 32)
         batch = parse_cyclonedx(_doc([component]), host_id=HOST, verification=VERIFIED)

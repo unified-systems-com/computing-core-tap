@@ -9,6 +9,7 @@ payloads below are the shapes tap's SBOM and crypto-BOM produce for the Wolfi-ba
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -278,6 +279,21 @@ class TestOperatingSystem:
         assert create_node(
             "computing_core__operating_system", {"os_id": "arch", "version_id": "", "build_id": ""}
         ).success
+
+    @pytest.mark.spec("req-computing-core-operating-system-6")
+    def test_an_unknown_version_is_its_own_node_found_again(self):
+        from tap_plugin.computing_core.operating_system_identity import OPERATING_SYSTEM_VERSION_UNKNOWN
+
+        assert not re.fullmatch(r"[a-z0-9._~-]+", OPERATING_SYSTEM_VERSION_UNKNOWN)  # no os-release VERSION_ID
+        unknown = _create(
+            "computing_core__operating_system",
+            {"os_id": "rhel", "version_id": OPERATING_SYSTEM_VERSION_UNKNOWN, "build_id": ""},
+        )
+        reports_none = _create("computing_core__operating_system", {"os_id": "rhel", "version_id": "", "build_id": ""})
+        assert unknown.pk != reports_none.pk
+        model = get_model_class("computing_core__operating_system")
+        found = model.find_existing(os_id="rhel", version_id=OPERATING_SYSTEM_VERSION_UNKNOWN, build_id="")
+        assert found.pk == unknown.pk
 
     def test_rolling_and_end_of_life_default_to_unobserved(self):
         node = _create("computing_core__operating_system", {"os_id": "ubuntu", "version_id": "24.04", "build_id": ""})

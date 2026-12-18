@@ -1039,7 +1039,7 @@ An `operating_system` is an OS as a distro publishes it: Wolfi, Ubuntu 24.04, Wi
 | field | meaning |
 | --- | --- |
 | `os_id` | `/etc/os-release` `ID`: `wolfi`, `ubuntu`, `debian`. Identity; must not be empty. |
-| `version_id` | `VERSION_ID` exactly as reported, even when it is a placeholder (Wolfi reports `20230201` on every build). Empty when the OS reports none. Identity. |
+| `version_id` | `VERSION_ID` exactly as reported, even when it is a placeholder (Wolfi reports `20230201` on every build). Empty when the OS reports none. `(unknown)` when the writer knows the distribution and was not told its version. Identity. |
 | `build_id` | `BUILD_ID` where the distro sets one; for a rolling distro, what pins the build (for a container, the digest of the pinned base image). Empty means none and not rolling. Identity. |
 | `name` | Display name (`NAME`). |
 | `vendor` | Who publishes it. |
@@ -1048,6 +1048,8 @@ An `operating_system` is an OS as a distro publishes it: Wolfi, Ubuntu 24.04, Wi
 | `end_of_life` | An ISO date. `null` means none published or not observed. |
 
 **Why three parts.** Wolfi is a rolling distribution: `ID=wolfi` and a fixed placeholder `VERSION_ID` on every build. Keyed on those two alone, every Wolfi image ever built would be one node, and a vulnerability fixed in the 2026-10 base would read as present in the 2026-05 one. The real identity is the pinned base-image digest together with the installed package set; the digest goes in `build_id`, and the package set is the `package` nodes the hosts running that image install. All three key parts must be present in a write: a collector that forgot `build_id` would otherwise mint a node indistinguishable from an OS that reports none.
+
+**A version unknown is its own value.** A writer that knows the distribution and was not told its version (a scanner's OS string naming `Red Hat Enterprise Linux 9` and no minor) writes `version_id` `(unknown)`, exported as `OPERATING_SYSTEM_VERSION_UNKNOWN` from the pure module `tap_plugin.computing_core.operating_system_identity`. It is not `""`, which says the OS reports none, and not `null`, which a natural key cannot hold (a null key part is never found again, so every write would mint another node). os-release allows only lower-case letters, digits, `.`, `_`, `-` and `~` in `VERSION_ID`, so the parenthesised value is never a real release. One node per distribution carries it, shared by every host in that state; a consumer compares against the constant and can tell "release unknown" from "reports none" and from a real release. An SBOM reports what the image holds, never a writer's "not told", so the SBOM parser skips a component that carries the value and counts it (George, Q245 a, 2026-12-18; QLY-12, qualys-tap#176).
 
 **`host.os` is not migrated.** `host.os` remains the free-text report of the same fact (`req-computing-core-host` says it "can become its own `operating_system` node later without migrating this field"). Nothing derives one from the other.
 
@@ -1060,6 +1062,8 @@ An `operating_system` is an OS as a distro publishes it: Wolfi, Ubuntu 24.04, Wi
 | req-computing-core-operating-system-3 | Every Key Part Is Present | Implemented | A write missing `os_id`, `version_id` or `build_id` is refused; `version_id` and `build_id` may be empty strings, `os_id` may not. | `::TestOperatingSystem::test_every_key_part_must_be_present`, `::test_os_id_must_not_be_empty_but_the_others_may_be` |
 | req-computing-core-operating-system-4 | Null Is Unobserved | Implemented | `rolling` and `end_of_life` default to `null`; `end_of_life` accepts only an ISO date. | `::TestOperatingSystem::test_rolling_and_end_of_life_default_to_unobserved`, `::test_end_of_life_is_an_iso_date` |
 | req-computing-core-operating-system-5 | Host OS Stays Free Text | Implemented | `host.os` is unchanged and still accepts a free-text report. | `::TestOperatingSystem::test_host_os_stays_the_free_text_report` |
+| req-computing-core-operating-system-6 | A Version Unknown Is Its Own Value | Implemented | `OPERATING_SYSTEM_VERSION_UNKNOWN` is `(unknown)`, outside os-release's `VERSION_ID` characters; an operating system written with it is one node, found again by it, apart from the same distribution with `version_id` `""`. | `::TestOperatingSystem::test_an_unknown_version_is_its_own_node_found_again`. George, Q245 a. |
+| req-computing-core-operating-system-7 | No SBOM Carries It | Implemented | A CycloneDX operating-system component whose version (or `syft:distro:versionID`) is the reserved value is skipped and counted, never written. | `test_sbom_parse.py::test_a_document_naming_the_reserved_unknown_version_is_skipped_and_counted` |
 
 ### Crypto Provider Modeling
 ----

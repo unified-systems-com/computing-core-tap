@@ -24,6 +24,10 @@ class OperatingSystem(BaseModel):
     rolling distro the collector supplies what really pins the build (for a container, the
     digest of the pinned base image). Empty string means the OS reports none and is not rolling.
 
+    A writer that knows the distribution but was not told its version writes ``version_id``
+    ``OPERATING_SYSTEM_VERSION_UNKNOWN`` (``"(unknown)"``), never ``""``, which means the OS reports
+    none (``tap_plugin.computing_core.operating_system_identity``).
+
     Spec: specs/spec-computing-core-v0.md (req-computing-core-operating-system).
     """
 
