@@ -1,0 +1,17 @@
+{
+  "slug": "CONTAINS_REPOSITORY__computing_core",
+  "name": "Contains Repository",
+  "description": "A container registry holds this repository. Containment: a repository's key names its registry, so the repository retires with the registry. Exactly one per repository, from the registry whose canonical host the repository's registry names.",
+  "sources": [
+    "computing_core__container_registry"
+  ],
+  "targets": [
+    "computing_core__container_repository"
+  ],
+  "identity": {
+    "discriminators": []
+  },
+  "default_dimensions": {
+    "tap.computing": "runtime"
+  }
+}
