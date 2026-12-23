@@ -101,6 +101,7 @@ def _batch(
     *,
     edges: list[dict[str, Any]],
     deletes_edges: list[dict[str, Any]] | None = None,
+    on_tombstoned: str = "ignore",
 ) -> dict[str, Any]:
     batch: dict[str, Any] = {
         "batch_entity": {"entity_id": batch_entity_id, "entity_type": "batch", "name": name, "dimensions": {}},
@@ -111,7 +112,7 @@ def _batch(
     if deletes_edges:
         batch["deletes"] = {
             "on_missing": "error",
-            "on_tombstoned": "ignore",
+            "on_tombstoned": on_tombstoned,
             "edges": deletes_edges,
             "nodes": [],
         }
@@ -215,10 +216,15 @@ def plan_tag_pointer(
         return Plan(kind="move", batches=(replace,), loss_batches=(sighting(),))
 
     # Strictly newer, different digest: the move is one batch, compared by the old edge's version.
+    # on_tombstoned is "error", not "ignore": GRIFT returns a tombstoned delete target before it checks
+    # entity_expected_version, so "ignore" would let a move whose old edge a competing writer already
+    # retired still create its new live edge. "error" refuses the whole batch, and the caller takes the
+    # loss path.
     move = _batch(
         batch_id(),
         "tag live pointer move",
         edges=[live_pointer()],
+        on_tombstoned="error",
         deletes_edges=[
             {
                 "entity_id": live.edge_id,

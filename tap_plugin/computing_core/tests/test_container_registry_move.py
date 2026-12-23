@@ -168,3 +168,24 @@ class TestHistoryKeepsEarlierTargets:
         assert str(old.to_entity_id) == str(scene.host_a)
         assert old.entity.deleted_at is not None
         assert old.properties == {"observed_at": "2026-12-23T10:00:00Z"}
+
+
+@pytest.mark.django_db
+class TestCompetingWriter:
+    def test_a_move_planned_from_a_view_a_competing_writer_already_retired_is_refused(self, scene):
+        assert _apply(_plan(scene.tag, scene.host_a, "2026-12-23T10:00:00Z", live=None).batches).success
+        stale = _live_edge(scene.tag)  # the view both writers read
+        host_c = _host("sha256:" + "c" * 64)
+
+        # The first writer retires the old edge and creates its new live edge.
+        assert _apply(_plan(scene.tag, scene.host_b, "2026-12-23T11:00:00Z", live=stale).batches).success
+
+        # The second writer planned from the same stale view. Its retire half targets an already
+        # tombstoned edge; it must be refused as a whole, not create a second live pointer.
+        loser = _apply(_plan(scene.tag, host_c, "2026-12-23T12:00:00Z", live=stale).batches)
+        assert not loser.success
+        assert "removal_target_tombstoned" in [e.code for e in loser.errors]
+
+        (only,) = _live_edges(scene.tag)
+        assert str(only.to_entity_id) == str(scene.host_b)
+        assert not Edge.objects.filter(edge_type=LIVE, from_entity_id=scene.tag, to_entity_id=host_c).exists()

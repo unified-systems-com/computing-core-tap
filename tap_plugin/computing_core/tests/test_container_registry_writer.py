@@ -71,6 +71,13 @@ def test_later_observation_of_another_digest_moves_the_pointer_under_the_old_ver
     assert new_edge["edge"]["properties"] == {"observed_at": "2026-12-23T11:00:00Z"}
 
 
+def test_a_move_refuses_a_tombstoned_old_edge_rather_than_ignoring_it():
+    plan = _plan("2026-12-23T11:00:00Z", live=_live(version=7), host=HOST_B)
+
+    (move,) = plan.batches
+    assert move["deletes"]["on_tombstoned"] == "error"
+
+
 def test_a_lost_move_becomes_a_sighting_and_is_never_retried():
     plan = _plan("2026-12-23T11:00:00Z", live=_live(version=7), host=HOST_B)
 
