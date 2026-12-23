@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original glyph, drawn for this plugin (no third-party artwork): a folder of stacked layers. -->
+<svg width="80" height="80" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+  <rect width="80" height="80" rx="8" fill="#7FA6BF"/>
+  <path d="M16 26h18l4 5h26v31H16Z" fill="none" stroke="#0B1F2E" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M24 44h32M24 52h32" stroke="#0B1F2E" stroke-width="3"/>
+</svg>

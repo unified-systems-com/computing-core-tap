@@ -55,6 +55,7 @@ class ImageTag(BaseModel):
     # A tag points at images; the image is a reference, never contained: it outlives every name it has had.
     OUTBOUND_EDGES: ClassVar[list[dict[str, Any]]] = [
         {"nodes": [{"type": "computing_core__host"}], "edges": [{"type": "TAGS_IMAGE__computing_core"}]},
+        {"nodes": [{"type": "computing_core__host"}], "edges": [{"type": "RESOLVES_TO_IMAGE__computing_core"}]},
     ]
 
     FIELD_CRUD_SCHEMA: ClassVar[dict[str, Any]] = {
