@@ -39,6 +39,7 @@ Networking is an especially important part of this layer. v0 should model the st
 | req-computing-core-image-facts | [Container Image Facts](#container-image-facts) | Implemented | Architecture on any host, and size, layer count and build time on an image host; nullable, outside the key |
 | req-computing-core-image-tag | [Image Tag Modeling](#image-tag-modeling) | Implemented | `image_tag`: a registry, repository and tag name that points at image hosts through `TAGS_IMAGE`; a short Docker Hub reference is expanded so every writer's tags join |
 | req-computing-core-image-index | [Image Index Modeling](#image-index-modeling) | Implemented | `INDEXES_PLATFORM_IMAGE`: an image index (multi-platform manifest list) lists a platform image; image host to image host, a reference, written only from evidence |
+| req-computing-core-registry | [Container Registry Modeling](#container-registry-modeling) | Proposed | `container_registry` and `container_repository` (keyed by canonical registry and repository), `CONTAINS_REPOSITORY`, `STORES_IMAGE` (evidence only) and `RESOLVES_TO_IMAGE` (a tag's current answer, may be an index); an optional, unknown-by-default `tag_immutable` on the repository; additive to v0.16.4 |
 | req-computing-core-kubernetes | [Kubernetes Runtime Placement](#kubernetes-runtime-placement) | In Development | First cut: `kubernetes_cluster` keyed `(tap.computing.kubernetes_cluster_type, stable_id)`; `kubernetes_namespace`, `kubernetes_pod` and `kubernetes_node` keyed by uid; `kubernetes_container` keyed `(pod_uid, name)`; six edges; a node's machine is a `host` under a new host type |
 | req-computing-core-os-accounts | [OS Accounts And Groups](#os-accounts-and-groups) | Implemented | `os_user` / `os_group` live in one host's account database, keyed to it; `user` retired |
 | req-computing-core-package | [Package Modeling](#package-modeling) | Implemented | `package`: one release of an apk/deb/rpm/pypi/npm package, keyed `(ecosystem, distro, name, version)`; `distro` is the building distribution, or `none` for a language ecosystem |
@@ -695,6 +696,66 @@ A tag is a name in a registry (`ghcr.io/org/app:1.2`) that points at an image an
 | req-computing-core-image-tag-4 | A Moved Tag Keeps Its History | Implemented | One tag may have `TAGS_IMAGE` to more than one image host. | |
 | req-computing-core-image-tag-5 | Neither End Contains The Other | Implemented | Retiring a tag with `cascade="contained"` leaves the image live, and retiring the image leaves the tag live. | |
 | req-computing-core-image-tag-6 | Docker Hub References Expanded | Implemented | The registry and repository are stored, named and searched in Docker's canonical form. A writer gives `""` when the reference names no registry, and the registry becomes `docker.io`. The first path component is a host only with a `.`, a `:`, as `localhost`, or with an upper-case letter. `index.docker.io` and `registry-1.docker.io` become `docker.io`. On `docker.io` alone, a one-component repository gains `library/`. The tag is kept as written, and no `latest` is added. An already-canonical reference is unchanged. Every spelling of one tag finds the one row, and two writers' spellings imported in turn make one node. A re-import in the other spelling is unchanged: one history row, version 1. | Ruled 2026-11-20, computing-core-tap#88; moved onto core's hook, computing-core-tap#93. `tests/test_image_facts.py::TestCanonicalRepository`, `::TestDockerHubTagsJoin`. |
+
+### Container Registry Modeling
+----
+RID: `req-computing-core-registry`
+
+Status: `Proposed`
+
+A container registry holds repositories, a repository holds manifests (and so images), and a tag names an image inside one repository. Today computing_core models the image and the tag, but not the registry that holds them. A registry collector has nowhere to put "this repository holds that image" or "this tag points at that index today". This section adds the registry-side vocabulary, generic to any OCI distribution registry, so vendor plugins (ECR, Harbor, GHCR) can bridge to it the way they already bridge to `host`.
+
+#### Implementation
+
+**Four node-side types and three edges, all additive.**
+
+- `container_registry`: natural key `(registry)`, the canonical registry host and port, normalised by the same rule as `image_tag` (`docker.io` for Docker Hub, including `registry-1.docker.io` and `index.docker.io`). No fields in this first cut.
+- `container_repository`: natural key `(registry, repository)`, both in the canonical form of `image_tag`. Dimension `tap.computing: runtime`. Its only field is `tag_immutable` (below).
+- `CONTAINS_REPOSITORY`: `<container_registry> CONTAINS_REPOSITORY <container_repository>`. Containment: a repository's key names its registry, so the repository retires with it.
+- `STORES_IMAGE`: `<container_repository> STORES_IMAGE <host>`. The repository holds a manifest for that image host, of host type `oci-digest`. A reference, not containment: an image outlives any repository that held it. One optional property, `pushed_at`, an RFC 3339 date-time with a zone.
+- `RESOLVES_TO_IMAGE`: `<image_tag> RESOLVES_TO_IMAGE <host>`. The registry answers, as of the observation, that this tag currently resolves to this digest. The target is a host of type `oci-digest` and may be an image index or a platform image (see the naming note below). One required property, `observed_at`, an RFC 3339 date-time with a zone: the time the registry was asked. The edge holds only the live pointer and its own move history; no other observation is written to it.
+
+**`tag_immutable` on `container_repository` (`-3`).** An optional boolean. `true` means the registry refuses to move a tag that exists; `false` means it allows it; `null` or absent means unknown. Only a plugin that knows the registry's setting writes it (a vendor plugin such as ECR or Harbor, which exposes the setting through its own API). It is never inferred from a tag's history. A reader that needs a tag-to-digest mapping to be trustworthy checks for `true` and treats any other value as not established. Core checks the value's type and nothing else; it names no vendor.
+
+**The current-tag edge is `RESOLVES_TO_IMAGE` (`-5`, `-6`).** The name was chosen for what the registry answers, and to keep it apart from `TAGS_IMAGE`:
+
+- `TAGS_IMAGE` means an observer saw this tag on that image at some time (`detected_at`). It is a record of sightings, and a moved tag keeps every edge.
+- `RESOLVES_TO_IMAGE` means the registry says what the tag points at now (`observed_at`). It is the answer to "what does this tag name today", so it moves when the registry's answer changes.
+- `RESOLVES` names a lookup, which is what the registry performs on a tag. `IS` would have been ambiguous: an index is not the platform image the tag is "about", and the probe showed that a tag can point at an index. The target is therefore a host of type `oci-digest`, not an image of one platform.
+
+The probe that settled the target: an anonymous HEAD on a public Docker Hub tag (`library/alpine:3.20`) returns `Docker-Content-Digest` for an OCI image index, not for a platform image. So a current-tag edge written from that answer lands on the index. A reader reaches the platform images from there by `INDEXES_PLATFORM_IMAGE` (`req-computing-core-image-index`).
+
+**One live target per tag (`-5`).** A tag resolves to one digest at a time. The grid's edge identity here is the source alone, so a second `RESOLVES_TO_IMAGE` from the same tag means the tag moved. The writer retires the previous edge when it writes the new one, so the history system keeps the old target and its end time. If the grid cannot enforce "at most one live edge from a source" on this identity, that is an open platform question, to be settled at implementation. Until then the writer is the enforcement, and a test covers the move.
+
+**Newest observation wins (`-9`).** A registry read can arrive late or out of order, so a writer compares `observed_at` before it moves the live pointer. Two writers may read the same live edge at once, so the comparison and the move are one conditional write: the writer retires the live edge and writes the new one only if, at the moment of writing, the live edge's `observed_at` is earlier than the candidate's. The condition is evaluated against the live edge as it is at write time, keyed by source and edge type, and not against the value the writer read earlier: a comparison with an earlier read is the race itself. So if a newer observation has already gone live, an older one cannot replace it, whichever writer commits first. If the grid cannot express a conditional write on the live edge's `observed_at`, that is an open implementation question. It is one write, and there is no retry: a writer that loses the race does not try again. It records its observation as a `TAGS_IMAGE` sighting, the same as an older observation, and logs that it lost. A newer observation that loses the race therefore waits for the next collector run, which reads the registry again and moves the live pointer then. Until that run the live pointer may lag behind a newer observation; no older digest is ever written over a newer one. Without the atomic write, a later write can lose to an earlier one and leave a stale digest live.
+
+
+- A later `observed_at` than the live edge's retires the live edge and writes the new one, as in `-5`, in the conditional write above.
+- An earlier `observed_at` does not touch `RESOLVES_TO_IMAGE`. The observation is still a sighting, so it is written as `TAGS_IMAGE` from the tag to that digest's host, with its own `detected_at`. `TAGS_IMAGE` is the record of sightings, and it is where an older observation belongs.
+- An equal `observed_at` with the same digest changes nothing.
+- An equal `observed_at` with a different digest keeps the live edge, and the writer logs the conflict, naming both digests and the observation time. It does not drop the conflicting observation silently, and it does not record it as a live edge. A reader can find the conflict in the writer's log. The conflicting observation is also written as `TAGS_IMAGE`, so the sighting is kept on the grid as well as in the log.
+
+**Only evidence writes `STORES_IMAGE` (`-4`, `-7`).** The OCI distribution specification has no catalog that lists every repository and manifest. Its `GET /v2/_catalog` answers `401` to an anonymous read (probe, `registry-1.docker.io`), and its tag listing covers tags only. So an untagged manifest is reachable only by its digest, or by the referrers API. `STORES_IMAGE` is written when a writer has fetched the manifest from that repository, and never from a listing it cannot enumerate. Nothing infers it from a tag or from a name.
+
+**Names are not registries (`-1`).** `container_registry` is the registry host. A registry under another name (a mirror, a proxy) is a different registry node, unless the writer records the canonical name it was given. The registry keeps no vendor name in its key.
+
+**Breaking changes.** None. Every type and edge here is new, and no existing key, edge or field changes. `image_tag` keeps its key `(registry, repository, tag)`, and `TAGS_IMAGE` keeps its meaning. A `container_repository` joins `image_tag` by the same canonical registry and repository, so the existing tags need no rewrite.
+
+**What is deferred to later waves.** `running_container` (keyed `(host, container id)`, `RUNS_IMAGE` to the image host), `BUILT_FROM_IMAGE` with an evidence property (stated, provenance, layer-inferred), the image source and revision fields, `image_layer` with `HAS_LAYER`, and attestations and referrers. Each is its own requirement when it is specced. `BUILT_FROM_IMAGE` targets the image host only; a base named without a digest is held as a field until it resolves.
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-computing-core-registry-1 | Registry Keyed By Canonical Host | Proposed | `container_registry` declares `NATURAL_KEY = (registry)`, normalised as `image_tag`'s registry is; `index.docker.io` and `registry-1.docker.io` become `docker.io`. | |
+| req-computing-core-registry-2 | Repository Keyed And Contained | Proposed | `container_repository` declares `NATURAL_KEY = (registry, repository)` in canonical form. `CONTAINS_REPOSITORY` connects a registry to its repositories and retires with the registry. | |
+| req-computing-core-registry-3 | Immutability Is Optional And Unknown By Default | Proposed | `tag_immutable` accepts `true`, `false` or null; an absent value is unknown; core writes nothing and infers nothing from it. | |
+| req-computing-core-registry-4 | Stores Image By Evidence | Proposed | `STORES_IMAGE` connects a `container_repository` to a host, takes an optional RFC 3339 `pushed_at` and no other property, and is refused between other types. A reference: retiring either end leaves the other. | |
+| req-computing-core-registry-5 | Resolves To Image Is A Current Pointer | Proposed | `RESOLVES_TO_IMAGE` connects an `image_tag` to a host, takes a required RFC 3339 `observed_at` and no other property. A tag has at most one live `RESOLVES_TO_IMAGE`; a move retires the old edge, and the history keeps it. | Platform support for "at most one per source" is an open implementation question. |
+| req-computing-core-registry-6 | Resolves To An Index | Proposed | `RESOLVES_TO_IMAGE` may target a host whose digest is an image index, as the anonymous probe of a multi-arch Docker Hub tag returned. | Evidence: anonymous HEAD on a public tag, 2026-12-23. |
+| req-computing-core-registry-7 | Stores Image Is Never Enumerated | Proposed | No core writer or check creates `STORES_IMAGE` from a listing the registry gives without a fetch by digest or tag. The catalog endpoint is not used. | Evidence: anonymous `_catalog` returns 401 on a public registry. |
+| req-computing-core-registry-9 | Newest Observation Wins | Proposed | A writer moves the live `RESOLVES_TO_IMAGE` only for a later `observed_at`. An earlier one is written as `TAGS_IMAGE` with its own `detected_at`. An equal `observed_at` with a different digest keeps the live edge and logs the conflict, naming both digests. The test covers a late, an earlier and a conflicting observation, and two concurrent writers racing on one tag, where exactly one live edge remains (the winner's) and the loser's sighting is recorded as `TAGS_IMAGE` and logged. | Added after the round 1 AI review (Codex, medium): an out-of-order read could replace a newer digest. |
+| req-computing-core-registry-8 | Additive Only | Proposed | The new types and edges change no existing key, field, edge or meaning, and `image_tag` keeps its key. | Checked against v0.16.4. |
 
 ### Kubernetes Runtime Placement
 ----
