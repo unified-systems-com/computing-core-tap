@@ -164,7 +164,7 @@ class TestHistoryKeepsEarlierTargets:
         before = _live_edge(scene.tag)
         assert _apply(_plan(scene.tag, scene.host_b, "2026-12-23T11:00:00Z", live=before).batches).success
 
-        old = Edge._base_manager.get(entity_id=before.edge_id)
+        old = Edge._base_manager.get(entity_id=before.edge_id)  # the default manager hides tombstoned (retired) edges
         assert str(old.to_entity_id) == str(scene.host_a)
         assert old.entity.deleted_at is not None
         assert old.properties == {"observed_at": "2026-12-23T10:00:00Z"}
