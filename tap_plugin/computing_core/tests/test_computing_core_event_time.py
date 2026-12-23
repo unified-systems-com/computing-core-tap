@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 
 from tap_plugin.computing_core.models import (
     ApplicationFlow,
+    ContainerRegistry,
+    ContainerRepository,
     CryptoProvider,
     File,
     Host,
@@ -46,6 +48,8 @@ from tap_grid.event_time import NO_EVENT_TIME, Moment, declaration_problems, der
 from tap_grid.registry import get_model_class, list_entity_types
 
 DECLARED = {
+    ContainerRegistry: NO_EVENT_TIME,
+    ContainerRepository: NO_EVENT_TIME,
     SbomDocument: Moment(field="produced_at", kind="created"),
     ApplicationFlow: NO_EVENT_TIME,
     CryptoProvider: NO_EVENT_TIME,
