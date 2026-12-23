@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from typing import Final
 
-__all__ = ["DOCKER_HUB", "canonical_repository"]
+__all__ = ["DOCKER_HUB", "canonical_registry", "canonical_repository"]
 
 #: Docker Hub's canonical registry name (``defaultDomain``).
 DOCKER_HUB: Final[str] = "docker.io"
@@ -51,6 +51,24 @@ LOCALHOST: Final[str] = "localhost"
 
 def _is_host(component: str) -> bool:
     return component == LOCALHOST or any(c in component for c in ".:") or component.lower() != component
+
+
+def canonical_registry(registry: str) -> str:
+    """The canonical registry host of a reference (req-computing-core-registry-1).
+
+    ``""`` means the reference named no host, which is Docker Hub. Docker Hub's legacy and API names
+    are Docker Hub, as in :func:`canonical_repository`. Any other host comes back as written.
+
+    >>> canonical_registry("")
+    'docker.io'
+    >>> canonical_registry("registry-1.docker.io")
+    'docker.io'
+    >>> canonical_registry("ghcr.io")
+    'ghcr.io'
+    """
+    if not registry or registry in DOCKER_HUB_ALIASES:
+        return DOCKER_HUB
+    return registry
 
 
 def canonical_repository(registry: str, repository: str) -> tuple[str, str]:

@@ -1,6 +1,8 @@
 """Computing Core plugin models package."""
 
 from tap_plugin.computing_core.models.application_flow import ApplicationFlow
+from tap_plugin.computing_core.models.container_registry import ContainerRegistry
+from tap_plugin.computing_core.models.container_repository import ContainerRepository
 from tap_plugin.computing_core.models.crypto_provider import CryptoProvider
 from tap_plugin.computing_core.models.file import File
 from tap_plugin.computing_core.models.host import Host
@@ -34,6 +36,8 @@ from tap_plugin.computing_core.models.web_host import WebHost
 
 __all__ = [
     "ApplicationFlow",
+    "ContainerRegistry",
+    "ContainerRepository",
     "CryptoProvider",
     "File",
     "Host",
