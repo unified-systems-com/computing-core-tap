@@ -65,7 +65,7 @@ class File(BaseModel):
         help_text="The canonical reference of the node that holds this file's path. Required: a file with no known "
         "container is refused, not keyed empty. Identity.",
     )
-    file_path = models.CharField(max_length=1024, blank=True, default="", db_index=True, help_text="The path. Identity.")
+    file_path = models.CharField(max_length=1024, blank=True, default="", db_index=True)
     file_type = models.CharField(max_length=64, blank=True, default="")
     version = models.CharField(max_length=64, blank=True, default="")
 
