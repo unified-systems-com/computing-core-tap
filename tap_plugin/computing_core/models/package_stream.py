@@ -37,7 +37,7 @@ class PackageStream(BaseModel):
     ENTITY_TYPE: ClassVar[str] = "computing_core__package_stream"
     ENTITY_NAME: ClassVar[str] = "Package Stream"
     ENTITY_DESCRIPTION: ClassVar[str] = (
-        "One binary package name as a distribution release ships it from one repository, across "
+        "One binary or source package name as a distribution release ships it from one repository, across "
         "every version. What a distribution vendor's per-package statement (fixed, not affected) is "
         "about; a host's installed package joins to it by name and distribution release."
     )
