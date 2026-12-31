@@ -9,6 +9,7 @@ from tap_plugin.computing_core.models import File
 from tap_plugin.computing_core.references import node_ref
 from tap_plugin.computing_core.tests.conftest import create_node
 
+from tap_grid.exceptions import InvalidEdgeError
 from tap_grid.models import Entity
 from tap_grid.services import create_edge
 
@@ -56,6 +57,20 @@ class TestFileIdentity:
     def test_a_contained_in_that_is_not_a_reference_is_refused(self) -> None:
         result = _file("/etc/ssh/sshd_config", "not a reference")
         assert not result.success, "a non-reference contained_in was stored"
+
+    @pytest.mark.spec("req-computing-core-file-identity-3")
+    @pytest.mark.spec("req-computing-core-file-identity-3")
+    def test_the_container_edge_only_ends_at_a_file(self) -> None:
+        host = create_node("computing_core__host", {"host_type": "assert", "stable_id": "container-a", "kind": "container"})
+        other = create_node("computing_core__host", {"host_type": "assert", "stable_id": "container-b", "kind": "container"})
+        assert host.success and other.success, (host.errors, other.errors)
+        with pytest.raises(InvalidEdgeError):
+            create_edge(
+                Entity.objects.get(pk=host.entity_id),
+                Entity.objects.get(pk=other.entity_id),
+                "CONTAINS_FILE__computing_core",
+                {},
+            )
 
     @pytest.mark.spec("req-computing-core-file-identity-3")
     def test_a_container_edge_places_the_file_without_being_its_identity(self) -> None:

@@ -1,7 +1,10 @@
 {
   "slug": "CONTAINS_FILE__computing_core",
   "name": "Contains File",
-  "description": "This node holds this file's path: a host, pod, program or image (any node whose type declares a natural key) contains the file at file_path. Containment and navigation, not identity: the file's identity is (contained_in, file_path), which is also the same reference this edge is built from. The grid does not enforce one container per file; the writer keeps to one. Retirement follows the container. Carries no file contents.",
+  "description": "This node holds this file's path: a host, pod, program or image (any node whose type declares a natural key) contains the file at file_path. Navigation only, not identity: the file's identity is (contained_in, file_path), not this edge. The grid does not enforce one container per file; the writer keeps to one. Carries no file contents.",
+  "targets": [
+    "computing_core__file"
+  ],
   "identity": {
     "discriminators": []
   },

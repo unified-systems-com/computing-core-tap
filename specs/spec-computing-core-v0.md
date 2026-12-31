@@ -1738,7 +1738,7 @@ is held, so an instance with no file store never has one.
 | req-computing-core-file-held-as-1 | From A Host File To A Tap File | Implemented | `HELD_AS__computing_core` joins a `computing_core__file` to a `tap_file`; from any other source, or to any other target, it is refused. | `tests/test_sbom_held_file.py::TestHeldAs` |
 | req-computing-core-file-identity-1 | [File Identity](#file-identity) | Implemented | A file is keyed by `(contained_in, file_path)`: the same path in two containers is two files. | 
 | req-computing-core-file-identity-2 | [File Identity](#file-identity) | Implemented | `contained_in` is required and is the canonical reference of a keyable node; a blank or non-reference value is refused, never keyed empty. | 
-| req-computing-core-file-identity-3 | [File Identity](#file-identity) | Implemented | `CONTAINS_FILE__computing_core` places a file in its container for navigation and retirement; it is not identity. | 
+| req-computing-core-file-identity-3 | [File Identity](#file-identity) | Implemented | `CONTAINS_FILE__computing_core` places a file in its container for navigation only; it is not identity, and it ends only at a `computing_core__file`. | 
 | req-computing-core-file-identity-4 | [File Identity](#file-identity) | Proposed | The breaking migration refuses a database that holds file rows, before any schema change, and says to reload. | 
 
 ### File Identity
@@ -1747,7 +1747,7 @@ A `computing_core__file` is keyed by the node that holds its path and by the pat
 
 A file with no known container is refused, not keyed empty. An empty value would silently merge unrelated same-path files, which is the silent default the house rules forbid (Q468, ruling (ii)).
 
-`CONTAINS_FILE__computing_core` runs from the container to the file. It is navigation and retirement, not identity: the file's key does not read edges, so the edge can never tell two files apart.
+`CONTAINS_FILE__computing_core` runs from the container to the file. It is navigation only, not identity: the file's key does not read edges, so the edge can never tell two files apart.
 
 This is a breaking change for `computing_core` (a minor bump before 1.0). Migration `0011_file_container_key` refuses a database that holds file rows, the same precedent as the program migration `0002`, and says to reload. Nothing in the field migrates: TAP 0.10 is fresh-grid only (ruled 2026-11-13, Q468).
 

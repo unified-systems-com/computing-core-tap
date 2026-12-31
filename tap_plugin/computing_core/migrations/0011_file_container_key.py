@@ -21,7 +21,9 @@ def refuse_stored_files(apps, schema_editor):
     """
     alias = schema_editor.connection.alias if schema_editor is not None else "default"
     file_model = apps.get_model("computing_core", "File")
-    count = file_model._base_manager.using(alias).count()  # every row, tombstoned ones too
+    history_model = apps.get_model("computing_core", "HistoricalFile")
+    # Both tables: history can outlive its live row, and a history row would otherwise take the empty default.
+    count = file_model._base_manager.using(alias).count() + history_model._base_manager.using(alias).count()
     if count:
         raise StoredFilesPresent(
             f"computing_core 0011_file_container_key refuses to run: the database holds {count} "
@@ -35,7 +37,8 @@ def refuse_rollback_over_files(apps, schema_editor):
     """Refuse to unapply this migration over any file: rolling back drops ``contained_in``, which is identity (#172)."""
     alias = schema_editor.connection.alias if schema_editor is not None else "default"
     file_model = apps.get_model("computing_core", "File")
-    count = file_model._base_manager.using(alias).count()
+    history_model = apps.get_model("computing_core", "HistoricalFile")
+    count = file_model._base_manager.using(alias).count() + history_model._base_manager.using(alias).count()
     if count:
         raise StoredFilesPresent(
             f"computing_core 0011_file_container_key refuses to roll back: the database holds {count} "

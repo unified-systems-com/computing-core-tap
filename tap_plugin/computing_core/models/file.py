@@ -16,7 +16,7 @@ class File(BaseModel):
     Identity is ``(contained_in, file_path)``. ``contained_in`` is the canonical reference of the node the
     path is in (a host, a pod, a program, an image, any node whose type declares a natural key). The same
     ``/usr/bin/x`` in two containers is two files; a file with no known container is refused, not keyed
-    empty (Q468). The ``CONTAINS_FILE`` edge from the container is navigation and retirement, not identity.
+    empty (Q468). The ``CONTAINS_FILE`` edge from the container is navigation only, not identity.
 
     Breaking change (computing_core, a minor bump before 1.0): migration 0011 refuses a database that holds file rows.
     Nothing in the field migrates: TAP 0.10 is fresh-grid only (Q468).
@@ -65,7 +65,7 @@ class File(BaseModel):
         help_text="The canonical reference of the node that holds this file's path. Required: a file with no known "
         "container is refused, not keyed empty. Identity.",
     )
-    file_path = models.CharField(max_length=1024, blank=True, default="", help_text="The path. Identity.")
+    file_path = models.CharField(max_length=1024, blank=True, default="", db_index=True, help_text="The path. Identity.")
     file_type = models.CharField(max_length=64, blank=True, default="")
     version = models.CharField(max_length=64, blank=True, default="")
 
