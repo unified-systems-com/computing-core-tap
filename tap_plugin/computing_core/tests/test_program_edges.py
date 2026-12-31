@@ -15,6 +15,7 @@ from tap_grid.constraints import InvalidEdgeError
 from tap_grid.models import Edge, Entity
 from tap_grid.services import create_edge, delete_node
 from tap_plugin.computing_core.tests.conftest import create_node, program
+from tap_plugin.computing_core.references import node_ref
 from tap_plugin.computing_core.tests.conftest import dimension_view
 
 EDGES = Path(__file__).resolve().parents[1] / "edges"
@@ -23,6 +24,8 @@ ROOT = {"ecosystem": "pypi", "distro": "none", "name": "tap", "version": "0.25.0
 DEP = {"ecosystem": "pypi", "distro": "none", "name": "django", "version": "6.0.8"}
 WOLFI = {"os_id": "wolfi", "version_id": "20230201", "build_id": "sha256:" + "a" * 64, "rolling": True}
 HOST = {"host_type": "assert", "stable_id": "tap-web-image", "kind": "container"}
+# The host the file sits on: a file is keyed by its container (computing_core__file, file identity).
+FILE_CONTAINER = node_ref("computing_core__host", {"dimension:tap.computing.host_type": "assert", "stable_id": "tap-web-image"})
 
 
 def _node(type_slug: str, payload: dict) -> Entity:
@@ -39,7 +42,7 @@ def _nodes() -> dict[str, Entity]:
         "dependency": _node("package", DEP),
         "private_key": _node("private_key", {}),
         "public_key": _node("public_key", {}),
-        "file": _node("file", {"file_path": "/etc/ssl/tls.crt"}),
+        "file": _node("file", {"file_path": "/etc/ssl/tls.crt", "contained_in": FILE_CONTAINER}),
         "os": _node("operating_system", WOLFI),
         "host": _node("host", HOST),
     }
