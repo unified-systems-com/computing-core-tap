@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.17.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.4...v0.17.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* requires tap 0.10; tap 0.9 and earlier are no longer supported.
+
+### Features
+
+* declare at_most_one_live_per_source on every edge type ([2d4eb0a](https://github.com/unified-systems-com/computing-core-tap/commit/2d4eb0a3366ee2e66ea9151687c8fbbbdce3cd01))
+* index every history table by subject and history key ([74cb444](https://github.com/unified-systems-com/computing-core-tap/commit/74cb444896bbf3e1efd7d54b3bf638fc4adda24a))
+
+
+### Bug Fixes
+
+* **boot:** state install.offline in the CI record ([e7fdb3f](https://github.com/unified-systems-com/computing-core-tap/commit/e7fdb3ff7afd6b43648d4443e362d8a87d6d153e))
+* run on tap 0.10 ([40b195e](https://github.com/unified-systems-com/computing-core-tap/commit/40b195e401a6ca4b3f27fa976652185778f8f7a3))
+
+
+### Documentation
+
+* a package stream names a binary or a source package ([#167](https://github.com/unified-systems-com/computing-core-tap/issues/167)) ([ecc1a6d](https://github.com/unified-systems-com/computing-core-tap/commit/ecc1a6d86173fa7e3ad21af77ec90d535d8c06e2))
+
 ## [0.16.4](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.3...v0.16.4) (2026-12-18)
 
 
