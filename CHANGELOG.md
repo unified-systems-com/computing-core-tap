@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.18.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.17.0...v0.18.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* a file is keyed by the node that holds its path and the path
+
+### Features
+
+* a file is keyed by the node that holds its path and the path ([77dc929](https://github.com/unified-systems-com/computing-core-tap/commit/77dc929b63543bbde7516b24f538aa60cd70daf9))
+
+
+### Bug Fixes
+
+* **grid:** drop file_path help text the baseline migration does not carry ([b721afe](https://github.com/unified-systems-com/computing-core-tap/commit/b721afe25499d9b23022b2d55d8ba67e98036ad9))
+* **grid:** review round 1 on the file identity (migration guard, index, edge target, navigation only) ([aa5e3de](https://github.com/unified-systems-com/computing-core-tap/commit/aa5e3de335639b14a67bad5a07e186cc2bc4b9de))
+
 ## [0.17.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.16.4...v0.17.0) (2026-12-31)
 
 
