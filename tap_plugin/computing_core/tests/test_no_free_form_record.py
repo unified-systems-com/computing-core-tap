@@ -11,10 +11,13 @@ from pathlib import Path
 import pytest
 import tap_plugin.computing_core.models as computing  # noqa: F401 — trigger model registration
 from tap_plugin.computing_core.tests.conftest import create_node, program
+from tap_plugin.computing_core.references import node_ref
 
 from tap_grid.registry import get_model_class
 
 MANIFEST = tomllib.loads((Path(__file__).resolve().parents[1] / "tap-plugin.toml").read_text())
+
+FILE_HOST = node_ref("computing_core__host", {"dimension:tap.computing.host_type": "assert", "stable_id": "fixture-host"})
 
 #: A minimal payload each formerly-configured type accepts.
 MINIMAL: dict[str, dict] = {
@@ -23,7 +26,7 @@ MINIMAL: dict[str, dict] = {
     "computing_core__port": {"network_name": "corp", "address": "10.0.0.1", "transport": "tcp", "port_number": 443},
     "computing_core__tcp_connection": {"name": "c1"},
     "computing_core__program": program("sshd"),
-    "computing_core__file": {"file_path": "/etc/ssh/sshd_config"},
+    "computing_core__file": {"file_path": "/etc/ssh/sshd_config", "contained_in": FILE_HOST},
     "computing_core__public_key": {"fingerprint": "SHA256:abc"},
     "computing_core__private_key": {"fingerprint": "SHA256:abc"},
 }

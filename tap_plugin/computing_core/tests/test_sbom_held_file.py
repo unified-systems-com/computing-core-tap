@@ -25,6 +25,7 @@ from tap_plugin.computing_core.sbom import (
     record_parse_failure,
 )
 from tap_plugin.computing_core.tests.conftest import create_node
+from tap_plugin.computing_core.references import node_ref
 
 from tap_grid.exceptions import InvalidEdgeError
 from tap_grid.grift import grift_import
@@ -41,6 +42,8 @@ UNOBSERVABLE = Verification("not-observable", check="no attestation")
 PLUGIN = Path(__file__).resolve().parents[1]
 CORPUS = PLUGIN / "tests" / "corpus" / "tap-web-latest-arm64.cdx.json"
 
+
+FILE_HOST = node_ref("computing_core__host", {"dimension:tap.computing.host_type": "assert", "stable_id": "fixture-host"})
 
 def _document(batch: SbomBatch) -> dict:
     (row,) = batch.nodes_of("computing_core__sbom_document")
@@ -281,7 +284,7 @@ class TestHeldAs:
     @SPEC("req-computing-core-file-held-as-1")
     def test_a_host_file_links_to_its_held_copy(self, store):
         held = _hold(b"a config file")
-        observed = create_node("computing_core__file", {"name": "app.conf", "file_path": "/etc/app.conf"})
+        observed = create_node("computing_core__file", {"name": "app.conf", "file_path": "/etc/app.conf", "contained_in": FILE_HOST})
         assert observed.success, observed.errors
         edge = create_edge(
             Entity.objects.get(pk=observed.entity_id), Entity.objects.get(pk=held.entity_id), "HELD_AS__computing_core", {}
@@ -292,7 +295,7 @@ class TestHeldAs:
     def test_only_a_host_file_to_a_tap_file(self, store):
         held = _hold(b"x")
         stranger = create_node("computing_core__host", {"host_type": "assert", "stable_id": "h2", "kind": "container"})
-        observed = create_node("computing_core__file", {"name": "a", "file_path": "/a"})
+        observed = create_node("computing_core__file", {"name": "a", "file_path": "/a", "contained_in": FILE_HOST})
         with pytest.raises(InvalidEdgeError):
             create_edge(Entity.objects.get(pk=stranger.entity_id), Entity.objects.get(pk=held.entity_id), "HELD_AS__computing_core", {})
         with pytest.raises(InvalidEdgeError):
