@@ -55,6 +55,7 @@ computing_core__kubernetes_container = "tap_plugin.computing_core.models.kuberne
 
 [edges]
 GENERATES_FILE__computing_core = "edges/GENERATES_FILE.edge.json"
+CONTAINS_FILE__computing_core = "edges/CONTAINS_FILE.edge.json"
 DEFINES_OS_USER__computing_core = "edges/DEFINES_OS_USER.edge.json"
 CONTAINS_NETWORK_INTERFACE__computing_core = "edges/CONTAINS_NETWORK_INTERFACE.edge.json"
 USES_IP_ADDRESS__computing_core = "edges/USES_IP_ADDRESS.edge.json"

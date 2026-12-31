@@ -234,7 +234,7 @@ Definitions and intent:
 - **process**: a concrete runtime process
 - **storage_volume**: a generic storage backing unit such as a block-backed logical volume
 - **filesystem**: a mounted or mountable filesystem namespace
-- **file**: a filesystem object tracked as a durable artifact when meaningful
+- **file**: a filesystem object tracked as a durable artifact when meaningful, keyed by the container that holds its path and the path (req-computing-core-file-identity-1)
 - **network_interface**: an operating-system-level interface such as `eth0`, `eth1`, or virtual equivalents
 - **network**: a named address space (a VPC, a corporate network, the Internet) whose name is the `tap.computing.network_name` value; see [Network Modeling](#network-modeling)
 - **ip_address**: a generic IPv4 or IPv6 address, shareable across observers; loopback, wildcard and link-local addresses are refused (`req-computing-core-ip-4`)
@@ -249,7 +249,7 @@ Definitions and intent:
 - **os_user**: an account in one host's own account database (`/etc/passwd`, a Windows local account); not a person. See [OS Accounts And Groups](#os-accounts-and-groups)
 - **os_group**: a group in one host's own account database (`/etc/group`, a Windows local group)
 - **web_host**: a named internet host that serves content over HTTP(S), identified by hostname (e.g. `cisa.gov`). For external/unmanaged hosts this models the serving origin, not its internal compute.
-- **web_document**: a document retrievable at a URL over HTTP(S) (e.g. the CISA KEV catalog). Distinct from `file`, which is a filesystem object keyed by path; a web document is network-delivered content addressed by URL.
+- **web_document**: a document retrievable at a URL over HTTP(S) (e.g. the CISA KEV catalog). Distinct from `file`, which is a filesystem object keyed by its container and path; a web document is network-delivered content addressed by URL.
 
 Relationship simplification for v0:
 
@@ -1736,6 +1736,29 @@ is held, so an instance with no file store never has one.
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
 | req-computing-core-file-held-as-1 | From A Host File To A Tap File | Implemented | `HELD_AS__computing_core` joins a `computing_core__file` to a `tap_file`; from any other source, or to any other target, it is refused. | `tests/test_sbom_held_file.py::TestHeldAs` |
+| req-computing-core-file-identity-1 | [File Identity](#file-identity) | Implemented | A file is keyed by `(contained_in, file_path)`: the same path in two containers is two files. | 
+| req-computing-core-file-identity-2 | [File Identity](#file-identity) | Implemented | `contained_in` is required and is the canonical reference of a keyable node; a blank or non-reference value is refused, never keyed empty. | 
+| req-computing-core-file-identity-3 | [File Identity](#file-identity) | Implemented | `CONTAINS_FILE__computing_core` places a file in its container for navigation only; it is not identity, and it ends only at a `computing_core__file`. | 
+| req-computing-core-file-identity-4 | [File Identity](#file-identity) | Proposed | The breaking migration refuses a database that holds file rows, before any schema change, and says to reload. | 
+
+### File Identity
+
+A `computing_core__file` is keyed by the node that holds its path and by the path itself, `NATURAL_KEY = (contained_in, file_path)`. Before this, a file had no identity, so a producer could not say "this file, in this container", and `/usr/bin/x` in two containers was one ambiguous node. `contained_in` is the canonical reference of the node the path is in: a host, a pod, a program, an image, any node whose type declares a natural key. Producers name whatever container they know. The convention is documented here; the grid does not bound the types.
+
+A file with no known container is refused, not keyed empty. An empty value would silently merge unrelated same-path files, which is the silent default the house rules forbid (Q468, ruling (ii)).
+
+`CONTAINS_FILE__computing_core` runs from the container to the file. It is navigation only, not identity: the file's key does not read edges, so the edge can never tell two files apart.
+
+This is a breaking change for `computing_core` (a minor bump before 1.0). Migration `0011_file_container_key` refuses a database that holds file rows, the same precedent as the program migration `0002`, and says to reload. Nothing in the field migrates: TAP 0.10 is fresh-grid only (ruled 2026-11-13, Q468).
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-computing-core-file-identity-1 | The Key Is The Container And The Path | Implemented | `NATURAL_KEY` is `(contained_in, file_path)`; the same path in two containers is two files, and the same container and path is one. | `tests/test_file_identity.py::TestFileIdentity` |
+| req-computing-core-file-identity-2 | A Container Is Required | Implemented | `contained_in` is required; a blank value, a missing field or a value that is not a canonical reference is refused and nothing is stored. | `tests/test_file_identity.py::TestFileIdentity::test_a_file_with_no_known_container_is_refused` |
+| req-computing-core-file-identity-3 | Containment Is Navigation | Implemented | `CONTAINS_FILE__computing_core` places a file in its container and does not change the file's key. | `tests/test_file_identity.py::TestFileIdentity::test_a_container_edge_places_the_file_without_being_its_identity` |
+| req-computing-core-file-identity-4 | Stored Files Refuse The Migration | Proposed | Migration `0011` refuses a database holding file rows before any schema change, and its message names the reload path and the 0.10 fresh-grid rule. | Not yet tested: the plugin migration check covers the schema, not the refusal. |
 
 ### Protocol Scope
 ----
