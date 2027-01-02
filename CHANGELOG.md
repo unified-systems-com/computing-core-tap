@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/unified-systems-com/computing-core-tap/compare/v0.18.0...v0.18.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* require tap 0.10.0 ([f697a3a](https://github.com/unified-systems-com/computing-core-tap/commit/f697a3a254f10c8f81cf670e33c31ad925eb1c6b))
+* require tap 0.10.0 ([784b5ba](https://github.com/unified-systems-com/computing-core-tap/commit/784b5bad5b7b7403f28c8c4ecbca822e9864a9c0))
+
 ## [0.18.0](https://github.com/unified-systems-com/computing-core-tap/compare/v0.17.0...v0.18.0) (2026-12-31)
 
 
